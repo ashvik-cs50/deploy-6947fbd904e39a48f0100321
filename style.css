@@ -1,0 +1,237 @@
+/* ===== Global Styles ===== */
+body {
+  font-family: Arial, sans-serif;
+  margin: 0;
+  padding: 0;
+  background: #f0f0f0;
+  color: #222;
+}
+
+body.dark-mode {
+  background: #222;
+  color: #eee;
+}
+
+/* ===== Screens ===== */
+#setup-screen, #home-screen, #customize-screen, #game-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 20px;
+  box-sizing: border-box;
+}
+
+/* ===== Buttons ===== */
+button {
+  padding: 10px 20px;
+  margin: 5px;
+  border-radius: 8px;
+  border: none;
+  background: #555;
+  color: #fff;
+  font-size: 16px;
+  cursor: pointer;
+  transition: all 0.2s ease-in-out;
+}
+
+button:hover {
+  background: #333;
+}
+
+/* Dark mode buttons */
+body.dark-mode button {
+  background: #666;
+  color: #eee;
+}
+
+body.dark-mode button:hover {
+  background: #444;
+}
+
+/* ===== Inputs & Selects ===== */
+input[type="text"], input[type="password"], input[type="color"], select {
+  width: 80%;
+  padding: 10px 12px;
+  margin: 8px 0;
+  font-size: 16px;
+  border-radius: 10px;
+  border: 1.5px solid #aaa;
+  outline: none;
+  transition: all 0.2s ease-in-out;
+  background: #fff;
+  color: #222;
+}
+
+/* Focus state */
+input[type="text"]:focus,
+input[type="password"]:focus,
+input[type="color"]:focus,
+select:focus {
+  border-color: #555;
+  box-shadow: 0 0 5px rgba(0,0,0,0.3);
+}
+
+/* Dark mode inputs */
+body.dark-mode input[type="text"],
+body.dark-mode input[type="password"],
+body.dark-mode input[type="color"],
+body.dark-mode select {
+  background: #333;
+  color: #eee;
+  border: 1.5px solid #666;
+}
+
+body.dark-mode input[type="text"]:focus,
+body.dark-mode input[type="password"]:focus,
+body.dark-mode input[type="color"]:focus,
+body.dark-mode select:focus {
+  border-color: #aaa;
+  box-shadow: 0 0 5px rgba(255,255,255,0.2);
+}
+
+/* Placeholder styling */
+input::placeholder {
+  color: #888;
+}
+
+body.dark-mode input::placeholder {
+  color: #bbb;
+}
+
+/* ===== Setup / Customize Screens ===== */
+#customize-screen {
+  background: #fff;
+  padding: 30px;
+  border-radius: 15px;
+  box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+  width: 300px;
+  text-align: center;
+}
+
+body.dark-mode #customize-screen {
+  background: #333;
+}
+
+#customize-screen h2 {
+  margin-bottom: 20px;
+}
+
+#customize-screen input,
+#customize-screen select {
+  width: 80%;
+  margin: 10px 0;
+  padding: 8px;
+  font-size: 16px;
+  border-radius: 8px;
+  border: 1px solid #aaa;
+}
+
+#customize-screen button {
+  width: 60%;
+  padding: 10px;
+  margin-top: 10px;
+}
+
+/* ===== Home Screen ===== */
+#home-screen button {
+  margin: 5px 0;
+}
+
+/* ===== Canvas Preview ===== */
+#previewCanvas {
+  border: 1px solid #444;
+  margin-bottom: 10px;
+  background: #eee;
+}
+
+body.dark-mode #previewCanvas {
+  background: #444;
+  border: 1px solid #666;
+}
+
+/* ===== Game Screen ===== */
+#gameCanvas {
+  border: 2px solid #444;
+  background: #f9f9f9;
+}
+
+body.dark-mode #gameCanvas {
+  background: #333;
+  border: 2px solid #666;
+}
+
+/* ===== Chat Container ===== */
+#chat-container {
+  width: 100%;
+  max-width: 800px;
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+#messages {
+  height: 150px;
+  overflow-y: auto;
+  border: 1px solid #aaa;
+  padding: 5px;
+  background: #fff;
+  margin-bottom: 5px;
+  border-radius: 8px;
+}
+
+body.dark-mode #messages {
+  background: #444;
+  border: 1px solid #666;
+}
+
+/* Chat input + button row */
+#chat-container input[type="text"] {
+  width: 70%;
+  display: inline-block;
+}
+
+#chat-container button {
+  width: 28%;
+  display: inline-block;
+}
+
+/* ===== Joystick (mobile) ===== */
+#joystickContainer {
+  position: absolute;
+  bottom: 20px;
+  left: 20px;
+  width: 120px;
+  height: 120px;
+  background: rgba(0,0,0,0.2);
+  border-radius: 50%;
+  touch-action: none;
+  display: none; /* Show only for mobile/tablet */
+}
+
+body.dark-mode #joystickContainer {
+  background: rgba(255,255,255,0.1);
+}
+
+/* ===== Misc / Responsiveness ===== */
+@media (max-width: 800px) {
+  #gameCanvas {
+    width: 100%;
+    height: auto;
+  }
+
+  #chat-container input[type="text"] {
+    width: 65%;
+  }
+
+  #chat-container button {
+    width: 33%;
+  }
+
+  #previewCanvas {
+    width: 80px;
+    height: 80px;
+  }
+}

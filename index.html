@@ -1,0 +1,405 @@
+<!-- index.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CubeClub</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+<style>
+body {
+  font-family: Arial, sans-serif;
+  margin: 0;
+  padding: 0;
+  background: #f0f0f0;
+  color: #222;
+}
+
+body.dark-mode {
+  background: #222;
+  color: #eee;
+}
+
+#setup-screen, #home-screen, #customize-screen, #game-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+}
+
+#home-screen button, #setup-screen button, #customize-screen button {
+  padding: 10px 20px;
+  margin: 5px;
+  border-radius: 8px;
+  border: none;
+  background: #555;
+  color: #fff;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+#home-screen button:hover, #setup-screen button:hover, #customize-screen button:hover {
+  background: #333;
+}
+
+#customize-screen {
+  background: #fff;
+  padding: 30px;
+  border-radius: 15px;
+  box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+  width: 300px;
+}
+
+body.dark-mode #customize-screen {
+  background: #333;
+}
+
+#customize-screen input,
+#customize-screen select {
+  width: 80%;
+  margin: 10px 0;
+  padding: 8px;
+  font-size: 16px;
+  border-radius: 8px;
+  border: 1px solid #aaa;
+}
+
+#gameCanvas {
+  background: #fafafa;
+  border: 1px solid #444;
+  max-width: 100vw;
+  height: auto;
+}
+
+#chat-container {
+  width: 260px;
+  border: 1px solid #aaa;
+  padding: 8px;
+  background: rgba(255,255,255,0.92);
+  border-radius: 8px;
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  flex-direction: column;
+  z-index: 10;
+}
+
+body.dark-mode #chat-container {
+  background: rgba(50,50,50,0.92);
+  border: 1px solid #666;
+}
+
+#messages {
+  height: 180px;
+  overflow-y: auto;
+  margin-bottom: 6px;
+  font-size: 14px;
+}
+
+#messages div {
+  margin-bottom: 4px;
+  word-wrap: break-word;
+}
+
+#chat-row {
+  display: flex;
+  gap: 4px;
+}
+
+#chatInput {
+  flex: 1;
+  padding: 6px;
+  border-radius: 6px;
+  border: 1px solid #aaa;
+}
+
+#sendBtn {
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: none;
+  background: #555;
+  color: #fff;
+  cursor: pointer;
+}
+
+#backFromGameBtn {
+  position: fixed;
+  top: 10px;
+  right: 10px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #555;
+  color: #fff;
+  border: none;
+  cursor: pointer;
+  z-index: 10;
+}
+
+#joystick-container {
+  display: none;
+  position: fixed;
+  bottom: 20px;
+  left: 20px;
+  width: 100px;
+  height: 100px;
+  touch-action: none;
+  z-index: 10;
+}
+#joystick-base, #joystick-thumb {
+  position: absolute;
+  border-radius: 50%;
+}
+#joystick-base {
+  width: 100px; height: 100px;
+  background: rgba(0,0,0,0.3);
+}
+#joystick-thumb {
+  width: 50px; height: 50px;
+  background: rgba(0,0,0,0.6);
+  left: 25px; top: 25px;
+}
+
+#toggleChatBtn {
+  display: none;
+  position: fixed;
+  top: 10px;
+  right: 85px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #555;
+  color: #fff;
+  border: none;
+  font-size: 14px;
+  cursor: pointer;
+  z-index: 10;
+}
+
+@media (pointer: coarse) {
+  #joystick-container { display: block; }
+  #chat-container { display: none; }
+  #toggleChatBtn { display: block; }
+}
+</style>
+</head>
+<body>
+
+<form id="setup-screen" onsubmit="return false;">
+  <h2>Welcome to CubeClub!</h2>
+  <input type="text" id="nameInput" placeholder="Enter your name" autocomplete="username">
+  <input type="password" id="passwordInput" placeholder="Enter password" autocomplete="current-password">
+  <button id="startBtn" type="button">Start</button>
+</form>
+
+<div id="home-screen" style="display:none;">
+  <h2>Welcome, <span id="displayName"></span></h2>
+  <canvas id="previewCanvas" width="100" height="100"></canvas>
+  <div style="margin-top:10px;">
+    <button id="playBtn" type="button">Play</button>
+    <button id="customBtn" type="button">Customize</button>
+    <button id="toggleThemeBtn" type="button">Toggle Dark/Light</button>
+    <button id="logoutBtn" type="button">Logout</button>
+  </div>
+</div>
+
+<div id="customize-screen" style="display:none;">
+  <h2>Customize Your Cube</h2>
+  <label>Color: <input type="color" id="cubeColorPicker"></label><br>
+  <label>Size:
+    <select id="cubeSizeSelect">
+      <option value="30">Small</option>
+      <option value="40" selected>Medium</option>
+      <option value="50">Large</option>
+    </select>
+  </label><br>
+  <label>Skin:
+    <select id="cubeSkinSelect"></select>
+  </label><br>
+  <button id="saveCustomizationBtn" type="button">Save</button>
+  <button id="backToHomeBtn" type="button">Back</button>
+</div>
+
+<div id="game-screen" style="display:none; position:relative;">
+  <canvas id="gameCanvas" width="800" height="600"></canvas>
+  <div id="chat-container">
+    <div id="messages"></div>
+    <div id="chat-row">
+      <input type="text" id="chatInput" placeholder="Type message...">
+      <button id="sendBtn" type="button">Send</button>
+    </div>
+  </div>
+  <button id="toggleChatBtn" type="button">Chat</button>
+  <button id="backFromGameBtn" type="button">Home</button>
+  <div id="joystick-container">
+    <div id="joystick-base"></div>
+    <div id="joystick-thumb"></div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js";
+import { getDatabase } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-database.js";
+import { CubeClub, setThemeMode } from "./app.js";
+import { SKINS, drawCubeSkin } from "./skins.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDifU-MoodkKec4wODwY7tzWdrw3ymTO4c",
+  authDomain: "cubeclub-2.firebaseapp.com",
+  databaseURL: "https://cubeclub-2-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "cubeclub-2",
+  storageBucket: "cubeclub-2.firebasestorage.app",
+  messagingSenderId: "371470185390",
+  appId: "1:371470185390:web:0b852983f29343cb4a4e3f",
+  measurementId: "G-0EQC9DK957"
+};
+
+const app = initializeApp(firebaseConfig);
+const database = getDatabase(app);
+
+const setupScreen = document.getElementById("setup-screen");
+const homeScreen = document.getElementById("home-screen");
+const gameScreen = document.getElementById("game-screen");
+const customizeScreen = document.getElementById("customize-screen");
+
+const nameInput = document.getElementById("nameInput");
+const passwordInput = document.getElementById("passwordInput");
+const startBtn = document.getElementById("startBtn");
+
+const displayName = document.getElementById("displayName");
+const playBtn = document.getElementById("playBtn");
+const customBtn = document.getElementById("customBtn");
+const logoutBtn = document.getElementById("logoutBtn");
+const toggleThemeBtn = document.getElementById("toggleThemeBtn");
+const backFromGameBtn = document.getElementById("backFromGameBtn");
+
+const previewCanvas = document.getElementById("previewCanvas");
+const pCtx = previewCanvas.getContext("2d");
+const cubeColorPicker = document.getElementById("cubeColorPicker");
+const cubeSizeSelect = document.getElementById("cubeSizeSelect");
+const cubeSkinSelect = document.getElementById("cubeSkinSelect");
+const saveCustomizationBtn = document.getElementById("saveCustomizationBtn");
+const backToHomeBtn = document.getElementById("backToHomeBtn");
+
+const chatContainer = document.getElementById("chat-container");
+const toggleChatBtn = document.getElementById("toggleChatBtn");
+
+for (const skin of SKINS) {
+  const opt = document.createElement("option");
+  opt.value = skin.id;
+  opt.textContent = skin.label;
+  cubeSkinSelect.appendChild(opt);
+}
+
+let savedName = localStorage.getItem("cubeclub_name");
+let cubeColor = localStorage.getItem("cube_color") || "#" + Math.floor(Math.random() * 16777215).toString(16).padStart(6, "0");
+let cubeSize = parseInt(localStorage.getItem("cube_size")) || 40;
+let cubeSkin = localStorage.getItem("cube_skin") || "solid";
+let darkMode = localStorage.getItem("cubeclub_theme") === "dark";
+
+function applyTheme() {
+  document.body.classList.toggle("dark-mode", darkMode);
+  setThemeMode(darkMode);
+  drawPreview();
+}
+applyTheme();
+
+function drawPreview() {
+  pCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+  drawCubeSkin(
+    pCtx,
+    (previewCanvas.width - cubeSize) / 2,
+    (previewCanvas.height - cubeSize) / 2,
+    cubeSize,
+    cubeColor,
+    cubeSkin,
+    true,
+    darkMode
+  );
+}
+drawPreview();
+
+function showHome() {
+  setupScreen.style.display = "none";
+  homeScreen.style.display = "flex";
+  gameScreen.style.display = "none";
+  customizeScreen.style.display = "none";
+  displayName.textContent = savedName;
+  drawPreview();
+}
+
+function showGame() {
+  setupScreen.style.display = "none";
+  homeScreen.style.display = "none";
+  gameScreen.style.display = "flex";
+  customizeScreen.style.display = "none";
+  CubeClub(database, savedName, cubeColor, cubeSize, darkMode, cubeSkin);
+}
+
+function showCustomize() {
+  homeScreen.style.display = "none";
+  customizeScreen.style.display = "flex";
+  cubeColorPicker.value = cubeColor;
+  cubeSizeSelect.value = cubeSize;
+  cubeSkinSelect.value = cubeSkin;
+}
+
+startBtn.addEventListener("click", () => {
+  const name = nameInput.value.trim();
+  const password = passwordInput.value.trim();
+  if (!name || !password) return alert("Enter name & password");
+  savedName = name;
+  localStorage.setItem("cubeclub_name", name);
+  showHome();
+});
+
+playBtn.addEventListener("click", showGame);
+customBtn.addEventListener("click", showCustomize);
+backFromGameBtn.addEventListener("click", showHome);
+cubeColorPicker.addEventListener("input", () => {
+  cubeColor = cubeColorPicker.value;
+  drawPreview();
+});
+cubeSizeSelect.addEventListener("change", () => {
+  cubeSize = parseInt(cubeSizeSelect.value);
+  drawPreview();
+});
+cubeSkinSelect.addEventListener("change", () => {
+  cubeSkin = cubeSkinSelect.value;
+  drawPreview();
+});
+saveCustomizationBtn.addEventListener("click", () => {
+  cubeColor = cubeColorPicker.value;
+  cubeSize = parseInt(cubeSizeSelect.value);
+  cubeSkin = cubeSkinSelect.value;
+  localStorage.setItem("cube_color", cubeColor);
+  localStorage.setItem("cube_size", cubeSize);
+  localStorage.setItem("cube_skin", cubeSkin);
+  drawPreview();
+  alert("Customization saved!");
+});
+backToHomeBtn.addEventListener("click", showHome);
+toggleThemeBtn.addEventListener("click", () => {
+  darkMode = !darkMode;
+  localStorage.setItem("cubeclub_theme", darkMode ? "dark" : "light");
+  applyTheme();
+});
+logoutBtn.addEventListener("click", () => {
+  localStorage.removeItem("cubeclub_name");
+  savedName = null;
+  setupScreen.style.display = "flex";
+  homeScreen.style.display = "none";
+  gameScreen.style.display = "none";
+  customizeScreen.style.display = "none";
+});
+
+toggleChatBtn.addEventListener("click", () => {
+  chatContainer.style.display = chatContainer.style.display === "flex" ? "none" : "flex";
+});
+
+if (savedName) showHome();
+</script>
+</body>
+</html>
