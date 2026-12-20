@@ -17,6 +17,10 @@ import {
 
 import { drawCubeSkin } from "./skins.js";
 
+// ==================================================
+// GLOBAL STATE
+// ==================================================
+
 let activeLoopId = null;
 let currentDarkMode = false;
 let currentPlayers = {};
@@ -26,8 +30,8 @@ let cleanupHandlers = null;
 let world3D = null;
 let currentMode = "3d";
 
-let freeCamEnabled = false;
-let freeCamPlayerName = "";
+const chatBubbles = new Map();
+const BUBBLE_DURATION = 5000;
 
 let transition = {
   active: false,
@@ -36,13 +40,21 @@ let transition = {
   targetIs3D: true
 };
 
+// ==================================================
+// PUBLIC FUNCTIONS
+// ==================================================
+
 export function setThemeMode(isDark) {
   currentDarkMode = Boolean(isDark);
-  if (world3D) world3D.setTheme(currentDarkMode);
+
+  if (world3D) {
+    world3D.setTheme(currentDarkMode);
+  }
 }
 
 export function setViewMode(nextMode, overlayEl) {
   const normalized = nextMode === "2d" ? "2d" : "3d";
+
   if (normalized === currentMode) return;
 
   currentMode = normalized;
@@ -56,21 +68,22 @@ export function setViewMode(nextMode, overlayEl) {
 
   if (overlayEl) {
     overlayEl.style.opacity = "1";
+
     requestAnimationFrame(() => {
       overlayEl.style.opacity = "0";
     });
   }
 }
 
-export function setFreeCam(enabled, playerName = "") {
-  freeCamEnabled = Boolean(enabled);
-
-  if (playerName) freeCamPlayerName = playerName;
-
-  if (freeCamEnabled && world3D) {
-    world3D.resetFreeCamToPlayer(freeCamPlayerName);
-  }
+// Compatibility for old UI code.
+// Detached Freecam has been removed.
+export function setFreeCam() {
+  console.warn("Detached Freecam has been removed. Use left-click camera dragging.");
 }
+
+// ==================================================
+// MAIN GAME
+// ==================================================
 
 export function CubeClub(
   database,
@@ -91,7 +104,9 @@ export function CubeClub(
     activeLoopId = null;
   }
 
-  currentDarkMode = darkMode;
+  chatBubbles.clear();
+
+  currentDarkMode = Boolean(darkMode);
   currentMode = initialMode === "2d" ? "2d" : "3d";
 
   transition = {
@@ -119,20 +134,15 @@ export function CubeClub(
   const joystickContainer = document.getElementById("joystick-container");
   const joystickThumb = document.getElementById("joystick-thumb");
 
-  world3D = create3DWorld(sceneMount, darkMode);
+  // ==================================================
+  // THREE.JS WORLD
+  // ==================================================
 
-  if (freeCamEnabled) {
-    world3D.resetFreeCamToPlayer(playerName);
-    freeCamPlayerName = playerName;
-  }
+  world3D = create3DWorld(sceneMount, currentDarkMode);
 
-  const resize2D = () => {
-    canvas2D.width = window.innerWidth;
-    canvas2D.height = window.innerHeight;
-  };
-
-  resize2D();
-  window.addEventListener("resize", resize2D);
+  // ==================================================
+  // FIREBASE
+  // ==================================================
 
   const playersRef = ref(database, "players");
   const chatRef = ref(database, "chat");
@@ -143,66 +153,65 @@ export function CubeClub(
     y: WORLD.height / 2 - cubeSize / 2
   };
 
-  set(thisPlayerRef, {
+  const makePlayerData = () => ({
     color: cubeColor,
     size: cubeSize,
     skin: cubeSkin,
-    x: localPos.x,
-    y: localPos.y
+    x: Math.round(localPos.x),
+    y: Math.round(localPos.y)
   });
 
+  set(thisPlayerRef, makePlayerData());
   onDisconnect(thisPlayerRef).remove();
 
-  const unsubPlayers = onValue(playersRef, (snapshot) => {
+  const unsubPlayers = onValue(playersRef, snapshot => {
     currentPlayers = snapshot.val() || {};
   });
 
-  // ================================================
-  // CHAT: CLEAR LOCAL DISPLAY ON JOIN
-  // ================================================
+  // ==================================================
+  // CHAT
+  // ==================================================
 
-  if (messagesDiv) {
-    messagesDiv.replaceChildren();
+  function addWelcomeMessage() {
+    if (!messagesDiv) return;
 
     const welcome = document.createElement("div");
+
     welcome.className = "chat-welcome";
     welcome.textContent = `Welcome to CubeClub, ${playerName}!`;
-    welcome.style.opacity = "0.65";
-    welcome.style.fontSize = "12px";
-    welcome.style.fontStyle = "italic";
-    welcome.style.padding = "5px 8px";
-    welcome.style.color = currentDarkMode ? "#ddd" : "#555";
+
+    welcome.style.cssText = `
+      opacity: 0.7;
+      font-size: 12px;
+      font-style: italic;
+      padding: 6px 8px;
+      color: ${currentDarkMode ? "#ddd" : "#555"};
+    `;
 
     messagesDiv.appendChild(welcome);
   }
 
-  // Listen for existing and new messages.
-  const unsubChat = onValue(chatRef, (snapshot) => {
+  if (messagesDiv) {
+    messagesDiv.replaceChildren();
+    addWelcomeMessage();
+  }
+
+  function renderChat(snapshot) {
     if (!messagesDiv) return;
 
     const chat = snapshot.val() || {};
 
-    // Keep the welcome message at the top.
     messagesDiv.replaceChildren();
-
-    const welcome = document.createElement("div");
-    welcome.className = "chat-welcome";
-    welcome.textContent = `Welcome to CubeClub, ${playerName}!`;
-    welcome.style.opacity = "0.65";
-    welcome.style.fontSize = "12px";
-    welcome.style.fontStyle = "italic";
-    welcome.style.padding = "5px 8px";
-    welcome.style.color = currentDarkMode ? "#ddd" : "#555";
-
-    messagesDiv.appendChild(welcome);
+    addWelcomeMessage();
 
     const entries = Object.values(chat).slice(-50);
 
     for (const message of entries) {
       const div = document.createElement("div");
-      const text = message.message || message.text || "";
 
-      div.textContent = `${message.name}:~ ${text}`;
+      div.textContent =
+        `${message.name || "Unknown"}: ${message.message || message.text || ""}`;
+
       div.style.color =
         message.color || (currentDarkMode ? "#eee" : "#222");
 
@@ -210,52 +219,140 @@ export function CubeClub(
     }
 
     messagesDiv.scrollTop = messagesDiv.scrollHeight;
+  }
+
+  function showBubble(name, message, color = "#ffffff") {
+    if (!name || !message) return;
+
+    const cleanMessage = String(message).slice(0, 100);
+
+    chatBubbles.set(name, {
+      message: cleanMessage,
+      color,
+      expires: performance.now() + BUBBLE_DURATION
+    });
+
+    if (world3D && typeof world3D.showChatBubble === "function") {
+      world3D.showChatBubble(
+        name,
+        cleanMessage,
+        color,
+        BUBBLE_DURATION
+      );
+    }
+  }
+
+  let initialChatLoad = true;
+  let lastSeenChatKeys = new Set();
+
+  const unsubChat = onValue(chatRef, snapshot => {
+    renderChat(snapshot);
+
+    const chat = snapshot.val() || {};
+    const currentKeys = new Set(Object.keys(chat));
+
+    if (initialChatLoad) {
+      lastSeenChatKeys = currentKeys;
+      initialChatLoad = false;
+      return;
+    }
+
+    for (const [key, message] of Object.entries(chat)) {
+      if (lastSeenChatKeys.has(key)) continue;
+
+      showBubble(
+        message.name,
+        message.message || message.text,
+        message.color || "#ffffff"
+      );
+    }
+
+    lastSeenChatKeys = currentKeys;
   });
+
+  function openChat() {
+    if (!chatInput) return;
+
+    chatInput.focus();
+  }
+
+  function closeChat() {
+    if (!chatInput) return;
+
+    chatInput.blur();
+    window.focus();
+  }
 
   function sendMessage() {
     if (!chatInput) return;
 
     const message = chatInput.value.trim();
-    if (!message) return;
+
+    if (!message) {
+      closeChat();
+      return;
+    }
+
+    const finalMessage = message.slice(0, 100);
 
     const newMessageRef = push(chatRef);
 
     set(newMessageRef, {
       name: playerName,
       color: cubeColor,
-      message
+      message: finalMessage,
+      timestamp: Date.now()
     });
 
     chatInput.value = "";
-    chatInput.blur();
-    window.focus();
+    closeChat();
   }
 
-  if (sendBtn) sendBtn.onclick = sendMessage;
+  if (sendBtn) {
+    sendBtn.onclick = sendMessage;
+  }
 
   if (chatInput) {
-    chatInput.onkeydown = (event) => {
+    chatInput.onkeydown = event => {
       if (event.key === "Enter") {
         event.preventDefault();
         sendMessage();
       }
+
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeChat();
+      }
     };
   }
 
-  // ================================================
-  // INPUT
-  // ================================================
+  // ==================================================
+  // INPUT STATE
+  // ==================================================
 
   const keys = Object.create(null);
-  const joystickVec = { x: 0, y: 0 };
-  const lookDelta = { x: 0, y: 0 };
+
+  const joystickVec = {
+    x: 0,
+    y: 0
+  };
+
+  const lookDelta = {
+    x: 0,
+    y: 0
+  };
 
   let draggingCamera = false;
   let lastMouseX = 0;
   let lastMouseY = 0;
 
-  const clearInputs = () => {
-    for (const key of Object.keys(keys)) delete keys[key];
+  const isTypingInChat = () =>
+    chatInput && document.activeElement === chatInput;
+
+  function clearInputs() {
+    for (const key of Object.keys(keys)) {
+      delete keys[key];
+    }
 
     joystickVec.x = 0;
     joystickVec.y = 0;
@@ -268,38 +365,110 @@ export function CubeClub(
     if (joystickThumb) {
       joystickThumb.style.transform = "translate(0px, 0px)";
     }
-  };
+  }
 
-  const isTypingInChat = () =>
-    chatInput && document.activeElement === chatInput;
+  // ==================================================
+  // KEYBOARD
+  // ==================================================
 
-  const onKeyDown = (event) => {
-    if (isTypingInChat()) return;
-
+  function onKeyDown(event) {
     const key = event.key.toLowerCase();
 
+    // Chat shortcut: Enter opens chat.
+    if (key === "enter" && !isTypingInChat()) {
+      const target = event.target;
+
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      openChat();
+      return;
+    }
+
+    // Escape closes chat.
+    if (key === "escape" && isTypingInChat()) {
+      event.preventDefault();
+      closeChat();
+      return;
+    }
+
+    if (isTypingInChat()) return;
+
     if ([
-      "arrowup", "arrowdown", "arrowleft", "arrowright",
-      "w", "a", "s", "d", " ", "shift"
+      "arrowup",
+      "arrowdown",
+      "arrowleft",
+      "arrowright",
+      "w",
+      "a",
+      "s",
+      "d",
+      " "
     ].includes(key)) {
       event.preventDefault();
     }
 
     keys[key] = true;
-  };
+  }
 
-  const onKeyUp = (event) => {
+  function onKeyUp(event) {
     keys[event.key.toLowerCase()] = false;
-  };
+  }
 
-  const onBlur = () => clearInputs();
-  const onFocus = () => clearInputs();
+  // ==================================================
+  // FOLLOW CAMERA MOUSE CONTROLS
+  // ==================================================
 
-  const onVisibilityChange = () => {
+  function onMouseDown(event) {
+    if (event.button !== 0) return;
+    if (currentMode !== "3d") return;
+
+    // Only drag when the actual 3D canvas is clicked.
+    if (!sceneMount.contains(event.target)) return;
+
+    if (
+      event.target.closest("button") ||
+      event.target.closest("#chat") ||
+      event.target.closest("#joystick-container")
+    ) {
+      return;
+    }
+
+    draggingCamera = true;
+
+    lastMouseX = event.clientX;
+    lastMouseY = event.clientY;
+
+    event.preventDefault();
+  }
+
+  function onMouseMove(event) {
+    if (!draggingCamera) return;
+
+    lookDelta.x += event.clientX - lastMouseX;
+    lookDelta.y += event.clientY - lastMouseY;
+
+    lastMouseX = event.clientX;
+    lastMouseY = event.clientY;
+  }
+
+  function onMouseUp(event) {
+    if (event.button === 0) {
+      draggingCamera = false;
+    }
+  }
+
+  function onVisibilityChange() {
     if (document.hidden) clearInputs();
-  };
+  }
 
-  const onGamePointerDown = (event) => {
+  function onGamePointerDown(event) {
     if (
       event.target !== chatInput &&
       document.activeElement === chatInput
@@ -308,35 +477,7 @@ export function CubeClub(
     }
 
     window.focus();
-  };
-
-  const onMouseDown = (event) => {
-    if (!freeCamEnabled || event.button !== 0) return;
-
-    if (
-      event.target.closest("button") ||
-      event.target.closest("#chat") ||
-      event.target.closest("#joystick-container")
-    ) return;
-
-    draggingCamera = true;
-    lastMouseX = event.clientX;
-    lastMouseY = event.clientY;
-  };
-
-  const onMouseMove = (event) => {
-    if (!draggingCamera || !freeCamEnabled) return;
-
-    lookDelta.x += event.clientX - lastMouseX;
-    lookDelta.y += event.clientY - lastMouseY;
-
-    lastMouseX = event.clientX;
-    lastMouseY = event.clientY;
-  };
-
-  const onMouseUp = () => {
-    draggingCamera = false;
-  };
+  }
 
   gameScreen.addEventListener("pointerdown", onGamePointerDown);
   gameScreen.addEventListener("mousedown", onMouseDown);
@@ -346,21 +487,20 @@ export function CubeClub(
 
   window.addEventListener("keydown", onKeyDown, { passive: false });
   window.addEventListener("keyup", onKeyUp);
-  window.addEventListener("blur", onBlur);
-  window.addEventListener("focus", onFocus);
+  window.addEventListener("blur", clearInputs);
 
   document.addEventListener("visibilitychange", onVisibilityChange);
 
-  // ================================================
+  // ==================================================
   // JOYSTICK
-  // ================================================
+  // ==================================================
 
   let cleanupJoystick = null;
 
   if (joystickContainer && joystickThumb) {
     const maxDist = 25;
 
-    const updateStick = (clientX, clientY) => {
+    function updateStick(clientX, clientY) {
       const rect = joystickContainer.getBoundingClientRect();
 
       const cx = rect.left + rect.width / 2;
@@ -380,28 +520,46 @@ export function CubeClub(
 
       joystickVec.x = dx / maxDist;
       joystickVec.y = dy / maxDist;
-    };
+    }
 
-    const resetStick = () => {
+    function resetStick() {
       joystickThumb.style.transform = "translate(0px, 0px)";
       joystickVec.x = 0;
       joystickVec.y = 0;
-    };
+    }
 
-    const onTouchStart = (event) => {
+    function onTouchStart(event) {
       event.preventDefault();
-      const touch = event.touches[0];
-      if (touch) updateStick(touch.clientX, touch.clientY);
-    };
 
-    const onTouchMove = (event) => {
+      const touch = event.touches[0];
+
+      if (touch) {
+        updateStick(touch.clientX, touch.clientY);
+      }
+    }
+
+    function onTouchMove(event) {
       event.preventDefault();
-      const touch = event.touches[0];
-      if (touch) updateStick(touch.clientX, touch.clientY);
-    };
 
-    joystickContainer.addEventListener("touchstart", onTouchStart, { passive: false });
-    joystickContainer.addEventListener("touchmove", onTouchMove, { passive: false });
+      const touch = event.touches[0];
+
+      if (touch) {
+        updateStick(touch.clientX, touch.clientY);
+      }
+    }
+
+    joystickContainer.addEventListener(
+      "touchstart",
+      onTouchStart,
+      { passive: false }
+    );
+
+    joystickContainer.addEventListener(
+      "touchmove",
+      onTouchMove,
+      { passive: false }
+    );
+
     joystickContainer.addEventListener("touchend", resetStick);
     joystickContainer.addEventListener("touchcancel", resetStick);
 
@@ -413,16 +571,106 @@ export function CubeClub(
     };
   }
 
-  // ================================================
+  // ==================================================
+  // RESIZE
+  // ==================================================
+
+  function resize2D() {
+    canvas2D.width = window.innerWidth;
+    canvas2D.height = window.innerHeight;
+  }
+
+  resize2D();
+  window.addEventListener("resize", resize2D);
+
+  // ==================================================
+  // 2D SPEECH BUBBLES
+  // ==================================================
+
+  function drawSpeechBubble(ctx, x, y, message, color) {
+    ctx.save();
+
+    ctx.font = "13px Arial";
+
+    const maxWidth = 220;
+    const padding = 10;
+
+    const text = message.length > 65
+      ? message.slice(0, 62) + "..."
+      : message;
+
+    const lines = [];
+    let currentLine = "";
+
+    for (const word of text.split(" ")) {
+      const test = currentLine
+        ? `${currentLine} ${word}`
+        : word;
+
+      if (ctx.measureText(test).width > maxWidth && currentLine) {
+        lines.push(currentLine);
+        currentLine = word;
+      } else {
+        currentLine = test;
+      }
+    }
+
+    if (currentLine) lines.push(currentLine);
+
+    const lineHeight = 17;
+
+    const textWidth = Math.min(
+      maxWidth,
+      Math.max(...lines.map(line => ctx.measureText(line).width), 30)
+    );
+
+    const width = textWidth + padding * 2;
+    const height = lines.length * lineHeight + padding * 2;
+
+    const left = x - width / 2;
+    const top = y - height - 14;
+
+    ctx.shadowColor = "rgba(0,0,0,0.2)";
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetY = 3;
+
+    ctx.fillStyle = currentDarkMode ? "#252a35" : "#ffffff";
+
+    ctx.beginPath();
+    ctx.roundRect(left, top, width, height, 10);
+    ctx.fill();
+
+    ctx.shadowColor = "transparent";
+
+    ctx.beginPath();
+    ctx.moveTo(x - 7, top + height - 1);
+    ctx.lineTo(x, top + height + 8);
+    ctx.lineTo(x + 7, top + height - 1);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = color || (currentDarkMode ? "#fff" : "#222");
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    lines.forEach((line, index) => {
+      ctx.fillText(
+        line,
+        x,
+        top + padding + lineHeight * index + lineHeight / 2
+      );
+    });
+
+    ctx.restore();
+  }
+
+  // ==================================================
   // 2D RENDERING
-  // ================================================
+  // ==================================================
 
-  const speed = 5;
-  let lastSync = 0;
-  let previousFrame = performance.now();
-
-  function render2D(playersToDraw) {
+  function render2D(playersToDraw, now) {
     const me = playersToDraw[playerName];
+
     if (!me) return;
 
     const camX = Math.max(
@@ -461,8 +709,22 @@ export function CubeClub(
       );
 
       ctx2D.font = "bold 14px Arial";
+      ctx2D.textAlign = "left";
       ctx2D.fillStyle = currentDarkMode ? "#eee" : "#222";
+
       ctx2D.fillText(name, player.x, player.y - 6);
+
+      const bubble = chatBubbles.get(name);
+
+      if (bubble && bubble.expires > now) {
+        drawSpeechBubble(
+          ctx2D,
+          player.x + player.size / 2,
+          player.y - 16,
+          bubble.message,
+          bubble.color
+        );
+      }
     }
 
     ctx2D.restore();
@@ -476,12 +738,21 @@ export function CubeClub(
     );
   }
 
-  // ================================================
+  // ==================================================
   // GAME LOOP
-  // ================================================
+  // ==================================================
+
+  const speed = 5;
+
+  let lastSync = 0;
+  let previousFrame = performance.now();
 
   function loop(now) {
-    const deltaTime = Math.min((now - previousFrame) / 1000, 0.05);
+    const deltaTime = Math.min(
+      (now - previousFrame) / 1000,
+      0.05
+    );
+
     previousFrame = now;
 
     let dx = 0;
@@ -502,22 +773,8 @@ export function CubeClub(
       dy = joystickVec.y;
     }
 
-    if (freeCamEnabled && currentMode === "3d") {
-      const movement = {
-        x: dx,
-        y: (keys[" "] ? 1 : 0) - (keys.shift ? 1 : 0),
-        z: dy
-      };
-
-      world3D.updateFreeCam(
-        movement,
-        { x: lookDelta.x, y: lookDelta.y },
-        1.4 * Math.max(deltaTime, 0.016)
-      );
-
-      lookDelta.x = 0;
-      lookDelta.y = 0;
-    } else if (!freeCamEnabled && (dx !== 0 || dy !== 0)) {
+    // Player movement.
+    if (dx !== 0 || dy !== 0) {
       const magnitude = Math.hypot(dx, dy);
 
       const next = clampToWorld(
@@ -528,35 +785,45 @@ export function CubeClub(
 
       localPos.x = next.x;
       localPos.y = next.y;
+    }
 
-      if (now - lastSync > 50) {
-        lastSync = now;
+    // Update the follow camera only while dragging.
+    if (world3D && currentMode === "3d") {
+      world3D.updateFollowCamera({
+        dx: lookDelta.x,
+        dy: lookDelta.y
+      });
+    }
 
-        set(thisPlayerRef, {
-          color: cubeColor,
-          size: cubeSize,
-          skin: cubeSkin,
-          x: Math.round(localPos.x),
-          y: Math.round(localPos.y)
-        });
-      }
+    lookDelta.x = 0;
+    lookDelta.y = 0;
+
+    // Firebase sync.
+    if (now - lastSync > 50) {
+      lastSync = now;
+      set(thisPlayerRef, makePlayerData());
     }
 
     const playersToDraw = {
       ...currentPlayers,
       [playerName]: {
-        color: cubeColor,
-        size: cubeSize,
-        skin: cubeSkin,
-        x: localPos.x,
-        y: localPos.y
+        ...makePlayerData()
       }
     };
 
+    // Expire bubbles.
+    for (const [name, bubble] of chatBubbles.entries()) {
+      if (bubble.expires <= now) {
+        chatBubbles.delete(name);
+      }
+    }
+
+    // Transitions.
     let progress = 1;
 
     if (transition.active) {
-      progress = (now - transition.start) / transition.duration;
+      progress =
+        (now - transition.start) / transition.duration;
 
       if (progress >= 1) {
         progress = 1;
@@ -564,6 +831,7 @@ export function CubeClub(
       }
     }
 
+    // Render.
     world3D.syncPlayers(playersToDraw, playerName);
 
     if (transition.active) {
@@ -573,20 +841,29 @@ export function CubeClub(
         transition.targetIs3D ? 1 - progress : progress
       );
 
-      world3D.render(playerName, progress, transition.targetIs3D, freeCamEnabled);
-      render2D(playersToDraw);
-    } else if (currentMode === "3d") {
+      world3D.render(
+        playerName,
+        progress,
+        transition.targetIs3D
+      );
+
+      render2D(playersToDraw, now);
+    }
+
+    else if (currentMode === "3d") {
       sceneMount.style.opacity = "1";
       canvas2D.style.opacity = "0";
       canvas2D.style.pointerEvents = "none";
 
-      world3D.render(playerName, 1, true, freeCamEnabled);
-    } else {
+      world3D.render(playerName, 1, true);
+    }
+
+    else {
       sceneMount.style.opacity = "0";
       canvas2D.style.opacity = "1";
       canvas2D.style.pointerEvents = "auto";
 
-      render2D(playersToDraw);
+      render2D(playersToDraw, now);
     }
 
     activeLoopId = requestAnimationFrame(loop);
@@ -594,9 +871,9 @@ export function CubeClub(
 
   activeLoopId = requestAnimationFrame(loop);
 
-  // ================================================
+  // ==================================================
   // CLEANUP
-  // ================================================
+  // ==================================================
 
   cleanupHandlers = () => {
     if (activeLoopId) {
@@ -607,30 +884,43 @@ export function CubeClub(
     unsubPlayers();
     unsubChat();
 
-    if (cleanupJoystick) cleanupJoystick();
+    if (cleanupJoystick) {
+      cleanupJoystick();
+    }
 
     window.removeEventListener("resize", resize2D);
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
-    window.removeEventListener("blur", onBlur);
-    window.removeEventListener("focus", onFocus);
+    window.removeEventListener("blur", clearInputs);
     window.removeEventListener("mousemove", onMouseMove);
     window.removeEventListener("mouseup", onMouseUp);
 
-    gameScreen.removeEventListener("pointerdown", onGamePointerDown);
-    gameScreen.removeEventListener("mousedown", onMouseDown);
+    gameScreen.removeEventListener(
+      "pointerdown",
+      onGamePointerDown
+    );
 
-    document.removeEventListener("visibilitychange", onVisibilityChange);
+    gameScreen.removeEventListener(
+      "mousedown",
+      onMouseDown
+    );
+
+    document.removeEventListener(
+      "visibilitychange",
+      onVisibilityChange
+    );
 
     if (sendBtn) sendBtn.onclick = null;
     if (chatInput) chatInput.onkeydown = null;
 
     clearInputs();
+    chatBubbles.clear();
 
     if (world3D && typeof world3D.dispose === "function") {
       world3D.dispose();
     }
 
     world3D = null;
+    currentPlayers = {};
   };
 }
