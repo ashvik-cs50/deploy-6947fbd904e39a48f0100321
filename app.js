@@ -4,10 +4,10 @@ import { WORLD, clampToWorld, getCamera, drawWorld, drawMinimap } from "./world.
 import { drawCubeSkin } from "./skins.js";
 
 let activeLoopId = null;
-let listenersAttached = false;
 let currentDarkMode = false;
 let currentPlayers = {};
 let localPos = { x: WORLD.width / 2, y: WORLD.height / 2 };
+let cleanupHandlers = null;
 
 export function setThemeMode(isDark) {
   currentDarkMode = isDark;
@@ -16,6 +16,12 @@ export function setThemeMode(isDark) {
 export function CubeClub(database, playerName, cubeColor, cubeSize, darkMode, cubeSkin = "solid") {
   currentDarkMode = darkMode;
 
+  if (cleanupHandlers) {
+    cleanupHandlers();
+    cleanupHandlers = null;
+  }
+
+  const gameScreen = document.getElementById("game-screen");
   const gameCanvas = document.getElementById("gameCanvas");
   const ctx = gameCanvas.getContext("2d");
 
@@ -38,11 +44,11 @@ export function CubeClub(database, playerName, cubeColor, cubeSize, darkMode, cu
   set(thisPlayerRef, { color: cubeColor, size: cubeSize, skin: cubeSkin, x: localPos.x, y: localPos.y });
   onDisconnect(thisPlayerRef).remove();
 
-  onValue(playersRef, (snapshot) => {
+  const unsubPlayers = onValue(playersRef, (snapshot) => {
     currentPlayers = snapshot.val() || {};
   });
 
-  onValue(chatRef, (snapshot) => {
+  const unsubChat = onValue(chatRef, (snapshot) => {
     const chat = snapshot.val() || {};
     messagesDiv.innerHTML = "";
     const entries = Object.values(chat).slice(-50);
@@ -62,79 +68,112 @@ export function CubeClub(database, playerName, cubeColor, cubeSize, darkMode, cu
     const newMsgRef = push(chatRef);
     set(newMsgRef, { name: playerName, color: cubeColor, message: msg });
     chatInput.value = "";
+    chatInput.blur();
+    window.focus();
   }
 
   sendBtn.onclick = sendMessage;
   chatInput.onkeydown = (e) => {
-    if (e.key === "Enter") sendMessage();
+    if (e.key === "Enter") {
+      e.preventDefault();
+      sendMessage();
+    }
   };
 
-  const keys = {};
+  const keys = Object.create(null);
   const joystickVec = { x: 0, y: 0 };
 
-  if (!listenersAttached) {
-    listenersAttached = true;
+  const clearInputs = () => {
+    for (const k of Object.keys(keys)) delete keys[k];
+    joystickVec.x = 0;
+    joystickVec.y = 0;
+    if (joystickThumb) joystickThumb.style.transform = "translate(0px, 0px)";
+  };
 
-    const clearKeys = () => {
-      for (const k in keys) delete keys[k];
+  const isTypingInChat = () => {
+    const el = document.activeElement;
+    return el === chatInput || (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA") && el !== chatInput);
+  };
+
+  const onKeyDown = (e) => {
+    if (isTypingInChat()) return;
+    const k = e.key.toLowerCase();
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"].includes(k)) {
+      e.preventDefault();
+    }
+    keys[k] = true;
+  };
+
+  const onKeyUp = (e) => {
+    keys[e.key.toLowerCase()] = false;
+  };
+
+  const onBlur = () => clearInputs();
+  const onVisibilityChange = () => {
+    if (document.hidden) clearInputs();
+  };
+  const onFocus = () => clearInputs();
+
+  const onGamePointerDown = (e) => {
+    if (e.target !== chatInput && document.activeElement === chatInput) {
+      chatInput.blur();
+    }
+    if (e.target === gameCanvas || e.target === gameScreen) {
+      window.focus();
+    }
+  };
+
+  window.addEventListener("keydown", onKeyDown, { passive: false });
+  window.addEventListener("keyup", onKeyUp);
+  window.addEventListener("blur", onBlur);
+  window.addEventListener("focus", onFocus);
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  gameScreen.addEventListener("pointerdown", onGamePointerDown);
+
+  let cleanupJoystick = null;
+  if (joystickContainer && joystickThumb) {
+    const maxDist = 25;
+    const updateStick = (clientX, clientY) => {
+      const rect = joystickContainer.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxDist) {
+        dx = (dx / dist) * maxDist;
+        dy = (dy / dist) * maxDist;
+      }
+      joystickThumb.style.transform = `translate(${dx}px, ${dy}px)`;
+      joystickVec.x = dx / maxDist;
+      joystickVec.y = dy / maxDist;
+    };
+    const resetStick = () => {
+      joystickThumb.style.transform = "translate(0px, 0px)";
       joystickVec.x = 0;
       joystickVec.y = 0;
-      if (joystickThumb) joystickThumb.style.transform = "translate(0px, 0px)";
     };
+    const onTouchStart = (e) => {
+      e.preventDefault();
+      const t = e.touches[0];
+      updateStick(t.clientX, t.clientY);
+    };
+    const onTouchMove = (e) => {
+      e.preventDefault();
+      const t = e.touches[0];
+      updateStick(t.clientX, t.clientY);
+    };
+    joystickContainer.addEventListener("touchstart", onTouchStart, { passive: false });
+    joystickContainer.addEventListener("touchmove", onTouchMove, { passive: false });
+    joystickContainer.addEventListener("touchend", resetStick);
+    joystickContainer.addEventListener("touchcancel", resetStick);
 
-    window.addEventListener("blur", clearKeys);
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) clearKeys();
-    });
-
-    gameCanvas.addEventListener("pointerdown", () => {
-      if (document.activeElement === chatInput) chatInput.blur();
-      window.focus();
-    });
-
-    window.addEventListener("keydown", (e) => {
-      if (document.activeElement === chatInput) return;
-      keys[e.key.toLowerCase()] = true;
-    });
-    window.addEventListener("keyup", (e) => {
-      keys[e.key.toLowerCase()] = false;
-    });
-
-    if (joystickContainer && joystickThumb) {
-      const maxDist = 25;
-      const updateStick = (clientX, clientY) => {
-        const rect = joystickContainer.getBoundingClientRect();
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height / 2;
-        let dx = clientX - cx;
-        let dy = clientY - cy;
-        const dist = Math.hypot(dx, dy);
-        if (dist > maxDist) {
-          dx = (dx / dist) * maxDist;
-          dy = (dy / dist) * maxDist;
-        }
-        joystickThumb.style.transform = `translate(${dx}px, ${dy}px)`;
-        joystickVec.x = dx / maxDist;
-        joystickVec.y = dy / maxDist;
-      };
-      const resetStick = () => {
-        joystickThumb.style.transform = "translate(0px, 0px)";
-        joystickVec.x = 0;
-        joystickVec.y = 0;
-      };
-      joystickContainer.addEventListener("touchstart", (e) => {
-        e.preventDefault();
-        const t = e.touches[0];
-        updateStick(t.clientX, t.clientY);
-      }, { passive: false });
-      joystickContainer.addEventListener("touchmove", (e) => {
-        e.preventDefault();
-        const t = e.touches[0];
-        updateStick(t.clientX, t.clientY);
-      }, { passive: false });
-      joystickContainer.addEventListener("touchend", resetStick);
-      joystickContainer.addEventListener("touchcancel", resetStick);
-    }
+    cleanupJoystick = () => {
+      joystickContainer.removeEventListener("touchstart", onTouchStart);
+      joystickContainer.removeEventListener("touchmove", onTouchMove);
+      joystickContainer.removeEventListener("touchend", resetStick);
+      joystickContainer.removeEventListener("touchcancel", resetStick);
+    };
   }
 
   const speed = 4;
@@ -146,10 +185,12 @@ export function CubeClub(database, playerName, cubeColor, cubeSize, darkMode, cu
     let dx = 0;
     let dy = 0;
 
-    if (keys["arrowup"] || keys["w"]) dy -= 1;
-    if (keys["arrowdown"] || keys["s"]) dy += 1;
-    if (keys["arrowleft"] || keys["a"]) dx -= 1;
-    if (keys["arrowright"] || keys["d"]) dx += 1;
+    if (!isTypingInChat()) {
+      if (keys["arrowup"] || keys["w"]) dy -= 1;
+      if (keys["arrowdown"] || keys["s"]) dy += 1;
+      if (keys["arrowleft"] || keys["a"]) dx -= 1;
+      if (keys["arrowright"] || keys["d"]) dx += 1;
+    }
 
     if (Math.abs(joystickVec.x) > 0.1 || Math.abs(joystickVec.y) > 0.1) {
       dx = joystickVec.x;
@@ -211,4 +252,17 @@ export function CubeClub(database, playerName, cubeColor, cubeSize, darkMode, cu
   }
 
   activeLoopId = requestAnimationFrame(loop);
+
+  cleanupHandlers = () => {
+    if (activeLoopId) cancelAnimationFrame(activeLoopId);
+    window.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener("keyup", onKeyUp);
+    window.removeEventListener("blur", onBlur);
+    window.removeEventListener("focus", onFocus);
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+    gameScreen.removeEventListener("pointerdown", onGamePointerDown);
+    if (cleanupJoystick) cleanupJoystick();
+    unsubPlayers();
+    unsubChat();
+  };
 }
