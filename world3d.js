@@ -4,17 +4,18 @@ import * as THREE from "https://esm.sh/three@0.170.0";
 // WORLD DATA
 // ==================================================
 
+export const TILE_W = 3600;
+export const TILE_H = 2700;
+
 export const WORLD = {
-  width: 3600,
-  height: 2700,
+  width: TILE_W,
+  height: TILE_H,
   gridSize: 90
 };
 
-export function clampToWorld(x, y, size = 40) {
-  return {
-    x: Math.max(0, Math.min(WORLD.width - size, x)),
-    y: Math.max(0, Math.min(WORLD.height - size, y))
-  };
+// Infinite world — kept as a no-op for backward compatibility.
+export function clampToWorld(x, y) {
+  return { x, y };
 }
 
 export const ZONES = [
@@ -38,53 +39,52 @@ export const BUILDINGS = [
 ];
 
 // ==================================================
-// 2D WORLD
+// 2D WORLD (tile-aware)
 // ==================================================
 
-export function drawWorld2D(ctx, darkMode = false) {
+export function drawWorld2D(ctx, darkMode = false, tileX = 0, tileY = 0) {
+  const ox = tileX * TILE_W;
+  const oy = tileY * TILE_H;
+
   ctx.fillStyle = darkMode ? "#18232c" : "#dce8d9";
-  ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+  ctx.fillRect(ox, oy, TILE_W, TILE_H);
 
   ctx.fillStyle = darkMode ? "#303a45" : "#b9c2c3";
-  ctx.fillRect(0, 1250, WORLD.width, 180);
-  ctx.fillRect(1710, 0, 180, WORLD.height);
+  ctx.fillRect(ox, oy + 1250, TILE_W, 180);
+  ctx.fillRect(ox + 1710, oy, 180, TILE_H);
 
   for (const zone of ZONES) {
     ctx.fillStyle = darkMode
       ? darkenColor(zone.color)
       : lightenColor(zone.color);
 
-    ctx.fillRect(zone.x, zone.y, zone.w, zone.h);
+    ctx.fillRect(ox + zone.x, oy + zone.y, zone.w, zone.h);
 
     ctx.strokeStyle = darkMode ? "#667581" : "#ffffff";
     ctx.lineWidth = 5;
-    ctx.strokeRect(zone.x, zone.y, zone.w, zone.h);
+    ctx.strokeRect(ox + zone.x, oy + zone.y, zone.w, zone.h);
 
     ctx.fillStyle = darkMode ? "#e8edf1" : "#34434a";
     ctx.font = "bold 42px Arial";
-    ctx.fillText(zone.name, zone.x + 30, zone.y + 65);
+    ctx.fillText(zone.name, ox + zone.x + 30, oy + zone.y + 65);
   }
 
   for (const building of BUILDINGS) {
     ctx.fillStyle = darkMode ? "#3c4652" : "#d0c7b5";
-    ctx.fillRect(building.x, building.y, building.w, building.h);
+    ctx.fillRect(ox + building.x, oy + building.y, building.w, building.h);
 
     ctx.fillStyle = darkMode ? "#718397" : "#ffffff";
     ctx.fillRect(
-      building.x + 12,
-      building.y + 12,
+      ox + building.x + 12,
+      oy + building.y + 12,
       building.w - 24,
       building.h - 24
     );
 
     ctx.fillStyle = darkMode ? "#f0f0f0" : "#29343b";
     ctx.font = "bold 22px Arial";
-    ctx.fillText(building.name, building.x, building.y - 12);
+    ctx.fillText(building.name, ox + building.x, oy + building.y - 12);
   }
-
-  ctx.strokeStyle = darkMode ? "#607080" : "#81928b";
-  ctx.lineWidth = 20;
-  ctx.strokeRect(0, 0, WORLD.width, WORLD.height);
 }
 
 function lightenColor(hex) {
@@ -100,7 +100,7 @@ function darkenColor(hex) {
 }
 
 // ==================================================
-// MINIMAP
+// MINIMAP (scrolls with player)
 // ==================================================
 
 export function drawMinimap2D(
@@ -117,6 +117,13 @@ export function drawMinimap2D(
   const x = canvasWidth - width - margin;
   const y = margin;
 
+  const me = players[playerName];
+
+  const viewSizeY = 2700;
+  const viewSizeX = viewSizeY * (width / height);
+  const scaleX = width / viewSizeX;
+  const scaleY = height / viewSizeY;
+
   ctx.save();
 
   ctx.fillStyle = "rgba(15,25,35,0.82)";
@@ -127,43 +134,77 @@ export function drawMinimap2D(
   ctx.strokeStyle = "rgba(255,255,255,0.3)";
   ctx.stroke();
 
-  const scaleX = width / WORLD.width;
-  const scaleY = height / WORLD.height;
+  ctx.beginPath();
+  ctx.roundRect(x, y, width, height, 12);
+  ctx.clip();
 
-  for (const zone of ZONES) {
-    ctx.fillStyle = lightenColor(zone.color);
-    ctx.fillRect(
-      x + zone.x * scaleX,
-      y + zone.y * scaleY,
-      zone.w * scaleX,
-      zone.h * scaleY
-    );
-  }
+  if (me) {
+    const viewX = me.x - viewSizeX / 2;
+    const viewY = me.y - viewSizeY / 2;
 
-  for (const building of BUILDINGS) {
-    ctx.fillStyle = "rgba(255,255,255,0.18)";
-    ctx.fillRect(
-      x + building.x * scaleX,
-      y + building.y * scaleY,
-      building.w * scaleX,
-      building.h * scaleY
-    );
-  }
+    const tileStartX = Math.floor(viewX / TILE_W);
+    const tileEndX = Math.ceil((viewX + viewSizeX) / TILE_W);
+    const tileStartY = Math.floor(viewY / TILE_H);
+    const tileEndY = Math.ceil((viewY + viewSizeY) / TILE_H);
 
-  for (const [name, player] of Object.entries(players)) {
-    ctx.fillStyle = name === playerName
-      ? "#ffffff"
-      : player.color || "#ffca65";
+    for (let tx = tileStartX; tx <= tileEndX; tx++) {
+      for (let ty = tileStartY; ty <= tileEndY; ty++) {
+        const ox = tx * TILE_W;
+        const oy = ty * TILE_H;
 
-    ctx.beginPath();
-    ctx.arc(
-      x + player.x * scaleX,
-      y + player.y * scaleY,
-      name === playerName ? 4 : 3,
-      0,
-      Math.PI * 2
-    );
-    ctx.fill();
+        for (const zone of ZONES) {
+          const zx = ox + zone.x - viewX;
+          const zy = oy + zone.y - viewY;
+          if (zx + zone.w < 0 || zx > viewSizeX) continue;
+          if (zy + zone.h < 0 || zy > viewSizeY) continue;
+
+          ctx.fillStyle = lightenColor(zone.color);
+          ctx.fillRect(
+            x + zx * scaleX,
+            y + zy * scaleY,
+            zone.w * scaleX,
+            zone.h * scaleY
+          );
+        }
+
+        for (const building of BUILDINGS) {
+          const bx = ox + building.x - viewX;
+          const by = oy + building.y - viewY;
+          if (bx + building.w < 0 || bx > viewSizeX) continue;
+          if (by + building.h < 0 || by > viewSizeY) continue;
+
+          ctx.fillStyle = "rgba(255,255,255,0.18)";
+          ctx.fillRect(
+            x + bx * scaleX,
+            y + by * scaleY,
+            building.w * scaleX,
+            building.h * scaleY
+          );
+        }
+      }
+    }
+
+    for (const [name, player] of Object.entries(players)) {
+      const px = player.x - viewX;
+      const py = player.y - viewY;
+
+      if (px < -50 || px > viewSizeX + 50) continue;
+      if (py < -50 || py > viewSizeY + 50) continue;
+
+      ctx.fillStyle = name === playerName
+        ? "#ffffff"
+        : player.color || "#ffca65";
+
+      ctx.beginPath();
+      ctx.arc(
+        x + px * scaleX,
+        y + py * scaleY,
+        name === playerName ? 4 : 3,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+    }
   }
 
   ctx.restore();
@@ -441,13 +482,17 @@ export function create3DWorld(container, initialDarkMode = false) {
 
   const playerObjects = new Map();
   const bubbleObjects = new Map();
+  const tileGroups = new Map();
+  const CHUNK_RANGE = 1; // 3×3 tiles around camera
 
   // ==================================================
-  // GROUND
+  // GROUND (follows camera so world feels infinite)
   // ==================================================
+
+  const GROUND_SIZE = 6000;
 
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(WORLD.width, WORLD.height),
+    new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE),
     new THREE.MeshStandardMaterial({
       color: initialDarkMode ? 0x26343a : 0xc8d9c1,
       roughness: 1
@@ -455,7 +500,7 @@ export function create3DWorld(container, initialDarkMode = false) {
   );
 
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set(WORLD.width / 2, -2, WORLD.height / 2);
+  ground.position.set(0, -2, 0);
   ground.receiveShadow = true;
   worldGroup.add(ground);
 
@@ -464,138 +509,202 @@ export function create3DWorld(container, initialDarkMode = false) {
     roughness: 0.95
   });
 
-  function addRoad(x, z, width, depth) {
-    const road = new THREE.Mesh(
-      new THREE.BoxGeometry(width, 2, depth),
-      roadMaterial
-    );
-
-    road.position.set(x, 0, z);
-    road.receiveShadow = true;
-    worldGroup.add(road);
-  }
-
-  addRoad(WORLD.width / 2, 1340, WORLD.width, 180);
-  addRoad(1800, WORLD.height / 2, 180, WORLD.height);
-
   // ==================================================
-  // ZONES
+  // TILE CONTENT (zones, buildings, trees — repeated per tile)
   // ==================================================
 
-  for (const zone of ZONES) {
-    const pad = new THREE.Mesh(
-      new THREE.BoxGeometry(zone.w, 5, zone.h),
+  function createBuildingLOD(building, ox, oz) {
+    const lod = new THREE.LOD();
+
+    const cx = ox + building.x + building.w / 2;
+    const cz = oz + building.y + building.h / 2;
+    const cy = building.height / 2;
+
+    // High detail: box + roof + label.
+    const high = new THREE.Group();
+
+    const structure = new THREE.Mesh(
+      new THREE.BoxGeometry(building.w, building.height, building.h),
       new THREE.MeshStandardMaterial({
-        color: zone.color,
-        roughness: 0.9
+        color: building.color,
+        roughness: 0.85
       })
     );
+    structure.castShadow = true;
+    structure.receiveShadow = true;
+    high.add(structure);
 
-    pad.position.set(
-      zone.x + zone.w / 2,
-      1,
-      zone.y + zone.h / 2
+    const roof = new THREE.Mesh(
+      new THREE.BoxGeometry(building.w + 14, 14, building.h + 14),
+      new THREE.MeshStandardMaterial({ color: 0x536575 })
     );
+    roof.position.y = building.height / 2 + 7;
+    high.add(roof);
 
-    worldGroup.add(pad);
+    const label = makeTextSprite(building.name, { fontSize: 28 });
+    label.scale.set(110, 28, 1);
+    label.position.set(0, building.height / 2 + 65, 0);
+    high.add(label);
 
-    const label = makeTextSprite(zone.name, {
-      background: "rgba(25,35,45,0.85)",
-      fontSize: 36
-    });
-
-    label.position.set(
-      zone.x + zone.w / 2,
-      95,
-      zone.y + 70
-    );
-
-    worldGroup.add(label);
-  }
-
-  // ==================================================
-  // BUILDINGS
-  // ==================================================
-
-  for (const building of BUILDINGS) {
-    const structure = new THREE.Mesh(
-      new THREE.BoxGeometry(
-        building.w,
-        building.height,
-        building.h
-      ),
+    // Medium detail: box only.
+    const med = new THREE.Mesh(
+      new THREE.BoxGeometry(building.w, building.height, building.h),
       new THREE.MeshStandardMaterial({
         color: building.color,
         roughness: 0.85
       })
     );
 
-    structure.position.set(
-      building.x + building.w / 2,
-      building.height / 2,
-      building.y + building.h / 2
-    );
+    // Low: culled.
+    const low = new THREE.Group();
 
-    structure.castShadow = true;
-    structure.receiveShadow = true;
-    worldGroup.add(structure);
+    lod.addLevel(high, 0);
+    lod.addLevel(med, 700);
+    lod.addLevel(low, 3000);
 
-    const roof = new THREE.Mesh(
-      new THREE.BoxGeometry(
-        building.w + 14,
-        14,
-        building.h + 14
-      ),
-      new THREE.MeshStandardMaterial({ color: 0x536575 })
-    );
+    lod.position.set(cx, cy, cz);
 
-    roof.position.set(
-      structure.position.x,
-      building.height + 7,
-      structure.position.z
-    );
-
-    worldGroup.add(roof);
-
-    const label = makeTextSprite(building.name, { fontSize: 28 });
-    label.scale.set(110, 28, 1);
-    label.position.set(
-      structure.position.x,
-      building.height + 65,
-      structure.position.z
-    );
-
-    worldGroup.add(label);
+    return lod;
   }
 
-  // ==================================================
-  // TREES
-  // ==================================================
+  function createTreeLOD(x, z) {
+    const lod = new THREE.LOD();
 
-  function addTree(x, z) {
+    // High: trunk + leaves.
+    const high = new THREE.Group();
+
     const trunk = new THREE.Mesh(
       new THREE.CylinderGeometry(9, 13, 75, 7),
       new THREE.MeshStandardMaterial({ color: 0x79573b })
     );
-
-    trunk.position.set(x, 37, z);
-    worldGroup.add(trunk);
+    trunk.position.y = -82.5; // LOD sits at y=120, so trunk goes from 0 to 75
+    high.add(trunk);
 
     const leaves = new THREE.Mesh(
       new THREE.ConeGeometry(48, 115, 8),
       new THREE.MeshStandardMaterial({ color: 0x4c9065 })
     );
-
-    leaves.position.set(x, 120, z);
     leaves.castShadow = true;
-    worldGroup.add(leaves);
+    high.add(leaves);
+
+    // Low: single cone.
+    const low = new THREE.Mesh(
+      new THREE.ConeGeometry(48, 175, 6),
+      new THREE.MeshStandardMaterial({ color: 0x4c9065 })
+    );
+
+    lod.addLevel(high, 0);
+    lod.addLevel(low, 500);
+    lod.addLevel(new THREE.Group(), 3000);
+
+    lod.position.set(x, 120, z);
+
+    return lod;
   }
 
-  for (let i = 0; i < 20; i++) {
-    addTree(
-      160 + (i % 5) * 145,
-      160 + Math.floor(i / 5) * 135
+  function createTileContent(tileX, tileY) {
+    const group = new THREE.Group();
+    const ox = tileX * TILE_W;
+    const oz = tileY * TILE_H;
+
+    // Road strips.
+    const road1 = new THREE.Mesh(
+      new THREE.BoxGeometry(TILE_W, 2, 180),
+      roadMaterial
     );
+    road1.position.set(ox + TILE_W / 2, 0, oz + 1340);
+    road1.receiveShadow = true;
+    group.add(road1);
+
+    const road2 = new THREE.Mesh(
+      new THREE.BoxGeometry(180, 2, TILE_H),
+      roadMaterial
+    );
+    road2.position.set(ox + 1800, 0, oz + TILE_H / 2);
+    road2.receiveShadow = true;
+    group.add(road2);
+
+    // Zones.
+    for (const zone of ZONES) {
+      const pad = new THREE.Mesh(
+        new THREE.BoxGeometry(zone.w, 5, zone.h),
+        new THREE.MeshStandardMaterial({
+          color: zone.color,
+          roughness: 0.9
+        })
+      );
+
+      pad.position.set(
+        ox + zone.x + zone.w / 2,
+        1,
+        oz + zone.y + zone.h / 2
+      );
+
+      group.add(pad);
+
+      const label = makeTextSprite(zone.name, {
+        background: "rgba(25,35,45,0.85)",
+        fontSize: 36
+      });
+
+      label.position.set(
+        ox + zone.x + zone.w / 2,
+        95,
+        oz + zone.y + 70
+      );
+
+      group.add(label);
+    }
+
+    // Buildings with LOD.
+    for (const building of BUILDINGS) {
+      group.add(createBuildingLOD(building, ox, oz));
+    }
+
+    // Trees with LOD.
+    for (let i = 0; i < 20; i++) {
+      const tx = ox + 160 + (i % 5) * 145;
+      const tz = oz + 160 + Math.floor(i / 5) * 135;
+      group.add(createTreeLOD(tx, tz));
+    }
+
+    return group;
+  }
+
+  function updateVisibleTiles(camX, camZ) {
+    const centerTileX = Math.floor(camX / TILE_W);
+    const centerTileZ = Math.floor(camZ / TILE_H);
+
+    const needed = new Set();
+
+    for (
+      let tx = centerTileX - CHUNK_RANGE;
+      tx <= centerTileX + CHUNK_RANGE;
+      tx++
+    ) {
+      for (
+        let tz = centerTileZ - CHUNK_RANGE;
+        tz <= centerTileZ + CHUNK_RANGE;
+        tz++
+      ) {
+        const key = `${tx},${tz}`;
+        needed.add(key);
+
+        if (!tileGroups.has(key)) {
+          const group = createTileContent(tx, tz);
+          worldGroup.add(group);
+          tileGroups.set(key, group);
+        }
+      }
+    }
+
+    for (const [key, group] of tileGroups) {
+      if (!needed.has(key)) {
+        worldGroup.remove(group);
+        disposeObject(group);
+        tileGroups.delete(key);
+      }
+    }
   }
 
   // ==================================================
@@ -781,11 +890,12 @@ export function create3DWorld(container, initialDarkMode = false) {
       currentSkin: skin,
       previousX: player.x + (player.size || 40) / 2,
       previousZ: player.y + (player.size || 40) / 2,
-      lastPositionChangeAt: performance.now(),
       lastMovedAt: 0,
       walkAmount: 0,
       gait: 0,
       speed: 0,
+      jumpHeight: 0,
+      jumpFactor: 0,
       idleOffset: Math.random() * Math.PI * 2
     };
 
@@ -797,7 +907,6 @@ export function create3DWorld(container, initialDarkMode = false) {
   // ==================================================
 
   function syncPlayers(players, selfName, deltaTime = 0.016) {
-    const now = performance.now();
     const dt = Math.min(deltaTime, 0.05);
 
     for (const [name, player] of Object.entries(players)) {
@@ -816,38 +925,25 @@ export function create3DWorld(container, initialDarkMode = false) {
       const targetX = player.x + (player.size || 40) / 2;
       const targetZ = player.y + (player.size || 40) / 2;
 
+      // Update animation speed from the sender's reported speed.
+      state.speed = player.spd || 0;
+
       const movedX = targetX - state.previousX;
       const movedZ = targetZ - state.previousZ;
-      const distance = Math.hypot(movedX, movedZ);
 
-      if (distance > 0.5) {
-        const elapsed = Math.max(
-          (now - state.lastPositionChangeAt) / 1000,
-          0.016
-        );
-
-        const velocity = distance / elapsed;
-
-        state.speed = THREE.MathUtils.clamp(
-          (velocity - 10) / 65,
-          0,
-          1.5
-        );
-
-        state.lastMovedAt = now;
-        state.lastPositionChangeAt = now;
-
-        if (velocity > 12) {
+      if (Math.hypot(movedX, movedZ) > 0.5) {
+        if (state.speed > 0.1) {
           object.rotation.y = Math.atan2(movedX, movedZ);
         }
-
         state.previousX = targetX;
         state.previousZ = targetZ;
       }
 
+      // Position smoothing — instant for local player.
       if (name === selfName) {
         object.position.x = targetX;
         object.position.z = targetZ;
+        state.jumpHeight = player.z || 0;
       } else {
         object.position.x = THREE.MathUtils.damp(
           object.position.x,
@@ -859,6 +955,13 @@ export function create3DWorld(container, initialDarkMode = false) {
         object.position.z = THREE.MathUtils.damp(
           object.position.z,
           targetZ,
+          14,
+          dt
+        );
+
+        state.jumpHeight = THREE.MathUtils.damp(
+          state.jumpHeight,
+          player.z || 0,
           14,
           dt
         );
@@ -907,29 +1010,31 @@ export function create3DWorld(container, initialDarkMode = false) {
     for (const object of playerObjects.values()) {
       const state = object.userData;
 
-      if (now - state.lastMovedAt > 180) {
-        state.speed = THREE.MathUtils.damp(
-          state.speed,
-          0,
-          7,
-          dt
-        );
-      }
+      // Jump factor (0 grounded → 1 airborne), smoothly blended.
+      const inAir = state.jumpHeight > 3;
+      state.jumpFactor = THREE.MathUtils.damp(
+        state.jumpFactor,
+        inAir ? 1 : 0,
+        14,
+        dt
+      );
 
-      const targetWalk = state.speed > 0.08
+      const jf = state.jumpFactor;
+
+      // Walk amount tracks speed, but is suppressed while airborne.
+      const targetWalk = state.speed > 0.08 && !inAir
         ? THREE.MathUtils.clamp(state.speed, 0, 1.5)
         : 0;
 
       state.walkAmount = THREE.MathUtils.damp(
         state.walkAmount,
         targetWalk,
-        8,
+        10,
         dt
       );
 
-      const idle = Math.sin(
-        time * 2.1 + state.idleOffset
-      );
+      // Idle breath.
+      const idle = Math.sin(time * 2.1 + state.idleOffset);
 
       state.torso.scale.y = 1 + idle * 0.012;
       state.torso.position.y = 48 + idle * 1.1;
@@ -942,23 +1047,38 @@ export function create3DWorld(container, initialDarkMode = false) {
         time * 0.8 + state.idleOffset
       ) * 0.035;
 
+      // Walk gait.
       if (state.walkAmount > 0.03) {
         state.gait += dt * (9 + state.speed * 7);
       }
 
       const swing = Math.sin(state.gait) * 0.75 * state.walkAmount;
-      const oppositeSwing = Math.sin(state.gait + Math.PI) * 0.75 * state.walkAmount;
+      const oppositeSwing =
+        Math.sin(state.gait + Math.PI) * 0.75 * state.walkAmount;
 
-      state.armPivots[0].rotation.x = swing;
-      state.armPivots[1].rotation.x = oppositeSwing;
+      // Jump pose: arms up, legs tucked forward.
+      const jumpArmRot = -0.75;
+      const jumpLegRot = 0.55;
 
-      state.legPivots[0].rotation.x = oppositeSwing;
-      state.legPivots[1].rotation.x = swing;
+      state.armPivots[0].rotation.x =
+        swing * (1 - jf) + jumpArmRot * jf;
+      state.armPivots[1].rotation.x =
+        oppositeSwing * (1 - jf) + jumpArmRot * jf;
+      state.legPivots[0].rotation.x =
+        oppositeSwing * (1 - jf) + jumpLegRot * jf;
+      state.legPivots[1].rotation.x =
+        swing * (1 - jf) + jumpLegRot * jf;
 
-      object.position.y =
-        Math.abs(Math.sin(state.gait * 2)) * 5 * state.walkAmount;
+      // Bob only while grounded.
+      const walkBob =
+        Math.abs(Math.sin(state.gait * 2)) *
+        5 *
+        state.walkAmount *
+        (1 - jf);
 
-      state.torso.rotation.x = -0.09 * state.walkAmount;
+      object.position.y = walkBob + state.jumpHeight;
+
+      state.torso.rotation.x = -0.09 * state.walkAmount * (1 - jf);
     }
   }
 
@@ -1036,11 +1156,11 @@ export function create3DWorld(container, initialDarkMode = false) {
 
   const followCamera = {
     yaw: 0,
-    pitch: 0.48,          // third-person elevation
-    firstPitch: 0,        // first-person look elevation
+    pitch: 0.48,
+    firstPitch: 0,
     distance: 560,
     targetHeight: 45,
-    mode: "third"         // "first" | "third"
+    mode: "third"
   };
 
   function updateFollowCamera(lookDelta = {}) {
@@ -1086,16 +1206,8 @@ export function create3DWorld(container, initialDarkMode = false) {
 
     if (!player) {
       return {
-        position: new THREE.Vector3(
-          WORLD.width / 2,
-          700,
-          WORLD.height / 2 + 500
-        ),
-        target: new THREE.Vector3(
-          WORLD.width / 2,
-          0,
-          WORLD.height / 2
-        )
+        position: new THREE.Vector3(0, 700, 500),
+        target: new THREE.Vector3(0, 0, 0)
       };
     }
 
@@ -1106,8 +1218,11 @@ export function create3DWorld(container, initialDarkMode = false) {
         const yaw = followCamera.yaw;
         const fp = followCamera.firstPitch;
 
-        // Eye position: head center is at group.y + 83, eyes at +84.
-        const eyePos = new THREE.Vector3(center.x, center.y + 84, center.z);
+        const eyePos = new THREE.Vector3(
+          center.x,
+          center.y + 84,
+          center.z
+        );
 
         const cosPitch = Math.cos(fp);
         const forward = new THREE.Vector3(
@@ -1122,7 +1237,6 @@ export function create3DWorld(container, initialDarkMode = false) {
         };
       }
 
-      // Third person — existing orbit logic.
       const distance = followCamera.distance;
       const pitch = followCamera.pitch;
       const yaw = followCamera.yaw;
@@ -1165,6 +1279,10 @@ export function create3DWorld(container, initialDarkMode = false) {
       dark ? 0x26343a : 0xc8d9c1
     );
 
+    roadMaterial.color.set(
+      dark ? 0x39434c : 0x9daeb0
+    );
+
     ambient.intensity = dark ? 1.15 : 2;
     sunlight.intensity = dark ? 1.2 : 2.2;
   }
@@ -1174,11 +1292,7 @@ export function create3DWorld(container, initialDarkMode = false) {
   // ==================================================
 
   let previousRenderTime = performance.now();
-  let currentTarget = new THREE.Vector3(
-    WORLD.width / 2,
-    0,
-    WORLD.height / 2
-  );
+  let currentTarget = new THREE.Vector3(0, 0, 0);
   let targetInitialized = false;
 
   function render(
@@ -1195,7 +1309,6 @@ export function create3DWorld(container, initialDarkMode = false) {
 
     previousRenderTime = now;
 
-    // Hide the local player mesh in first-person 3D.
     const localPlayer = playerObjects.get(selfName);
     if (localPlayer) {
       localPlayer.visible = !(targetIs3D && followCamera.mode === "first");
@@ -1207,12 +1320,10 @@ export function create3DWorld(container, initialDarkMode = false) {
     const inTransition = transitionProgress < 1;
 
     if (isFirstPerson && !inTransition) {
-      // Instant for snappy first-person controls.
       camera.position.copy(pose.position);
       currentTarget.copy(pose.target);
       targetInitialized = true;
     } else {
-      // Lerp for third-person and transitions.
       const posLerp = isFirstPerson
         ? 0.15
         : (inTransition ? 0.08 : 0.12);
@@ -1228,6 +1339,13 @@ export function create3DWorld(container, initialDarkMode = false) {
     }
 
     camera.lookAt(currentTarget);
+
+    // Keep ground centered under camera so the world feels infinite.
+    ground.position.x = camera.position.x;
+    ground.position.z = camera.position.z;
+
+    // Load/unload tiles around the camera.
+    updateVisibleTiles(camera.position.x, camera.position.z);
 
     updateAvatarAnimations(now, deltaTime);
     updateChatBubbles(now);
@@ -1284,8 +1402,14 @@ export function create3DWorld(container, initialDarkMode = false) {
       disposeObject(object);
     }
 
+    for (const group of tileGroups.values()) {
+      worldGroup.remove(group);
+      disposeObject(group);
+    }
+
     playerObjects.clear();
     bubbleObjects.clear();
+    tileGroups.clear();
 
     disposeObject(worldGroup);
     renderer.dispose();

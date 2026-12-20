@@ -8,13 +8,23 @@ import {
 
 import {
   WORLD,
-  clampToWorld,
+  TILE_W,
+  TILE_H,
   create3DWorld,
   drawWorld2D,
   drawMinimap2D
 } from "./world3d.js";
 
 import { drawCubeSkin } from "./skins.js";
+
+// ==================================================
+// MOVEMENT CONSTANTS
+// ==================================================
+
+const WALK_SPEED = 300;    // units / second
+const SPRINT_SPEED = 550;  // units / second
+const JUMP_VELOCITY = 900; // units / second (upward)
+const GRAVITY = 2500;      // units / second²
 
 // ==================================================
 // GLOBAL STATE
@@ -165,24 +175,47 @@ export function CubeClub(
   const chatRef = ref(database, "chat");
   const thisPlayerRef = ref(database, `players/${playerName}`);
 
+  // Start at the center of tile (0, 0).
   localPos = {
-    x: WORLD.width / 2 - cubeSize / 2,
-    y: WORLD.height / 2 - cubeSize / 2
+    x: TILE_W / 2 - cubeSize / 2,
+    y: TILE_H / 2 - cubeSize / 2
   };
 
-  const makePlayerData = () => ({
+  // Local movement state.
+  let localJumpY = 0;
+  let localJumpVel = 0;
+  let isGrounded = true;
+  let localSpeed = 0;      // 0 = idle, 1 = walk, 1.5 = sprint
+  let isSprinting = false;
+
+  // Local render data (unrounded for smoothness).
+  const makeLocalData = () => ({
+    color: cubeColor,
+    size: cubeSize,
+    skin: cubeSkin,
+    x: localPos.x,
+    y: localPos.y,
+    z: localJumpY,
+    spd: localSpeed
+  });
+
+  // Network data (rounded to shrink payload).
+  const makeNetworkData = () => ({
     color: cubeColor,
     size: cubeSize,
     skin: cubeSkin,
     x: Math.round(localPos.x),
-    y: Math.round(localPos.y)
+    y: Math.round(localPos.y),
+    z: Math.round(localJumpY),
+    spd: localSpeed
   });
 
-  set(thisPlayerRef, makePlayerData());
+  set(thisPlayerRef, makeNetworkData());
   onDisconnect(thisPlayerRef).remove();
 
   let lastSentX = Math.round(localPos.x);
   let lastSentY = Math.round(localPos.y);
+  let lastSentZ = 0;
 
   const unsubPlayers = onValue(playersRef, snapshot => {
     currentPlayers = snapshot.val() || {};
@@ -350,15 +383,8 @@ export function CubeClub(
 
   const keys = Object.create(null);
 
-  const joystickVec = {
-    x: 0,
-    y: 0
-  };
-
-  const lookDelta = {
-    x: 0,
-    y: 0
-  };
+  const joystickVec = { x: 0, y: 0 };
+  const lookDelta = { x: 0, y: 0 };
 
   let draggingCamera = false;
   let lastMouseX = 0;
@@ -700,28 +726,26 @@ export function CubeClub(
 
     if (!me) return;
 
-    const camX = Math.max(
-      0,
-      Math.min(
-        WORLD.width - logicalWidth,
-        me.x + me.size / 2 - logicalWidth / 2
-      )
-    );
-
-    const camY = Math.max(
-      0,
-      Math.min(
-        WORLD.height - logicalHeight,
-        me.y + me.size / 2 - logicalHeight / 2
-      )
-    );
+    // Camera centered on player, no boundary.
+    const camX = me.x + me.size / 2 - logicalWidth / 2;
+    const camY = me.y + me.size / 2 - logicalHeight / 2;
 
     ctx2D.clearRect(0, 0, logicalWidth, logicalHeight);
 
     ctx2D.save();
     ctx2D.translate(-camX, -camY);
 
-    drawWorld2D(ctx2D, currentDarkMode);
+    // Draw visible tiles.
+    const tileStartX = Math.floor(camX / TILE_W);
+    const tileEndX = Math.ceil((camX + logicalWidth) / TILE_W);
+    const tileStartY = Math.floor(camY / TILE_H);
+    const tileEndY = Math.ceil((camY + logicalHeight) / TILE_H);
+
+    for (let tx = tileStartX; tx <= tileEndX; tx++) {
+      for (let ty = tileStartY; ty <= tileEndY; ty++) {
+        drawWorld2D(ctx2D, currentDarkMode, tx, ty);
+      }
+    }
 
     for (const [name, player] of Object.entries(playersToDraw)) {
       drawCubeSkin(
@@ -769,8 +793,6 @@ export function CubeClub(
   // GAME LOOP
   // ==================================================
 
-  const speed = 5;
-
   let lastSync = 0;
   let previousFrame = performance.now();
 
@@ -782,9 +804,14 @@ export function CubeClub(
 
     previousFrame = now;
 
-    // Gather movement input in camera-local space:
-    // forward = +1 means "move where the camera looks"
-    // right   = +1 means "strafe right"
+    // Sprint state (only while typing is not active).
+    if (!isTypingInChat()) {
+      isSprinting = !!keys["shift"];
+    } else {
+      isSprinting = false;
+    }
+
+    // Camera-local input.
     let forward = 0;
     let right = 0;
 
@@ -803,43 +830,62 @@ export function CubeClub(
       right = joystickVec.x;
     }
 
-    // Convert to world-space movement.
+    // Convert to world-space movement direction.
     let dx = 0;
     let dy = 0;
 
     if (forward !== 0 || right !== 0) {
       if (currentMode === "2d") {
-        // 2D: world-aligned (W = up on screen = negative Y).
         dx = right;
         dy = -forward;
       } else {
-        // 3D: camera-relative.
         const yaw = world3D ? world3D.getCameraYaw() : 0;
         const sinY = Math.sin(yaw);
         const cosY = Math.cos(yaw);
 
-        // Forward vector in world XY: (-sin(yaw), -cos(yaw))
-        // Right vector in world XY:   ( cos(yaw), -sin(yaw))
         dx = -sinY * forward + cosY * right;
         dy = -cosY * forward - sinY * right;
       }
     }
 
-    // Player movement.
+    // Apply movement using delta time.
     if (dx !== 0 || dy !== 0) {
+      const moveSpeed = isSprinting ? SPRINT_SPEED : WALK_SPEED;
+      const moveDist = moveSpeed * deltaTime;
+
       const magnitude = Math.hypot(dx, dy);
 
-      const next = clampToWorld(
-        localPos.x + dx / magnitude * speed,
-        localPos.y + dy / magnitude * speed,
-        cubeSize
-      );
+      localPos.x += dx / magnitude * moveDist;
+      localPos.y += dy / magnitude * moveDist;
 
-      localPos.x = next.x;
-      localPos.y = next.y;
+      localSpeed = isSprinting ? 1.5 : 1;
+    } else {
+      localSpeed = 0;
     }
 
-    // Update the follow camera only while dragging.
+    // Jump input.
+    if (
+      !isTypingInChat() &&
+      keys[" "] &&
+      isGrounded
+    ) {
+      localJumpVel = JUMP_VELOCITY;
+      isGrounded = false;
+    }
+
+    // Jump physics.
+    if (!isGrounded) {
+      localJumpVel -= GRAVITY * deltaTime;
+      localJumpY += localJumpVel * deltaTime;
+
+      if (localJumpY <= 0) {
+        localJumpY = 0;
+        localJumpVel = 0;
+        isGrounded = true;
+      }
+    }
+
+    // Camera look.
     if (world3D && currentMode === "3d") {
       world3D.updateFollowCamera({
         dx: lookDelta.x,
@@ -850,25 +896,25 @@ export function CubeClub(
     lookDelta.x = 0;
     lookDelta.y = 0;
 
-    // Firebase sync — only push when the rounded position actually changed.
+    // Firebase sync — only push when rounded position changed.
     if (now - lastSync > 50) {
       lastSync = now;
 
       const rx = Math.round(localPos.x);
       const ry = Math.round(localPos.y);
+      const rz = Math.round(localJumpY);
 
-      if (rx !== lastSentX || ry !== lastSentY) {
+      if (rx !== lastSentX || ry !== lastSentY || rz !== lastSentZ) {
         lastSentX = rx;
         lastSentY = ry;
-        set(thisPlayerRef, makePlayerData());
+        lastSentZ = rz;
+        set(thisPlayerRef, makeNetworkData());
       }
     }
 
     const playersToDraw = {
       ...currentPlayers,
-      [playerName]: {
-        ...makePlayerData()
-      }
+      [playerName]: makeLocalData()
     };
 
     // Expire bubbles.
