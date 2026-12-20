@@ -24,7 +24,7 @@ export function drawCubeSkin(ctx, x, y, size, color, skin = "solid", isSelf = fa
     const pad = Math.max(4, Math.round(size * 0.16));
     ctx.fillRect(x + pad, y + pad, size - pad * 2, size - pad * 2);
     ctx.strokeStyle = color || "#4f46e5";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = Math.max(2, size * 0.04);
     ctx.strokeRect(x + pad, y + pad, size - pad * 2, size - pad * 2);
   } else if (skinId === "stripes") {
     ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
@@ -82,7 +82,9 @@ export function drawCubeSkin(ctx, x, y, size, color, skin = "solid", isSelf = fa
 
   ctx.restore();
 
-  ctx.strokeStyle = isSelf ? (darkMode ? "#ffffff" : "#000000") : "rgba(0, 0, 0, 0.25)";
-  ctx.lineWidth = isSelf ? 2.5 : 1;
-  ctx.strokeRect(x, y, size, size);
+  if (isSelf) {
+    ctx.strokeStyle = darkMode ? "#ffffff" : "#000000";
+    ctx.lineWidth = Math.max(2, size * 0.04);
+    ctx.strokeRect(x, y, size, size);
+  }
 }
