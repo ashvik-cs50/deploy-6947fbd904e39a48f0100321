@@ -66,8 +66,6 @@ export function setViewMode(nextMode, overlayEl) {
   };
 
   if (overlayEl) {
-    // Commit opacity=1 with no transition, then re-enable the fade
-    // and drop back to 0 so the flash is actually visible.
     overlayEl.style.transition = "none";
     overlayEl.style.opacity = "1";
     void overlayEl.offsetWidth;
@@ -77,6 +75,19 @@ export function setViewMode(nextMode, overlayEl) {
       overlayEl.style.opacity = "0";
     });
   }
+}
+
+export function setCameraMode(mode) {
+  if (world3D && typeof world3D.setCameraMode === "function") {
+    world3D.setCameraMode(mode);
+  }
+}
+
+export function getCameraMode() {
+  if (world3D && typeof world3D.getCameraMode === "function") {
+    return world3D.getCameraMode();
+  }
+  return "third";
 }
 
 // ==================================================
@@ -90,7 +101,8 @@ export function CubeClub(
   cubeSize,
   darkMode,
   cubeSkin = "solid",
-  initialMode = "3d"
+  initialMode = "3d",
+  initialCameraMode = "third"
 ) {
   if (cleanupHandlers) {
     cleanupHandlers();
@@ -125,8 +137,6 @@ export function CubeClub(
 
   const ctx2D = canvas2D.getContext("2d");
 
-  // Logical (CSS-pixel) viewport size for the 2D canvas.
-  // The backing store is scaled by devicePixelRatio so text is crisp.
   let logicalWidth = window.innerWidth;
   let logicalHeight = window.innerHeight;
 
@@ -142,6 +152,10 @@ export function CubeClub(
   // ==================================================
 
   world3D = create3DWorld(sceneMount, currentDarkMode);
+
+  if (initialCameraMode === "first") {
+    world3D.setCameraMode("first");
+  }
 
   // ==================================================
   // FIREBASE
@@ -167,7 +181,6 @@ export function CubeClub(
   set(thisPlayerRef, makePlayerData());
   onDisconnect(thisPlayerRef).remove();
 
-  // Track the last position we pushed so we only write on actual movement.
   let lastSentX = Math.round(localPos.x);
   let lastSentY = Math.round(localPos.y);
 
@@ -377,14 +390,10 @@ export function CubeClub(
   // ==================================================
 
   function onKeyDown(event) {
-    // If a child handler (e.g. chatInput) already consumed this key,
-    // don't process it again. This prevents Enter from re-opening chat
-    // right after sendMessage() blurs the input.
     if (event.defaultPrevented) return;
 
     const key = event.key.toLowerCase();
 
-    // Chat shortcut: Enter opens chat.
     if (key === "enter" && !isTypingInChat()) {
       const target = event.target;
 
@@ -401,7 +410,6 @@ export function CubeClub(
       return;
     }
 
-    // Escape closes chat.
     if (key === "escape" && isTypingInChat()) {
       event.preventDefault();
       closeChat();
@@ -774,22 +782,47 @@ export function CubeClub(
 
     previousFrame = now;
 
-    let dx = 0;
-    let dy = 0;
+    // Gather movement input in camera-local space:
+    // forward = +1 means "move where the camera looks"
+    // right   = +1 means "strafe right"
+    let forward = 0;
+    let right = 0;
 
     if (!isTypingInChat()) {
-      if (keys.arrowup || keys.w) dy -= 1;
-      if (keys.arrowdown || keys.s) dy += 1;
-      if (keys.arrowleft || keys.a) dx -= 1;
-      if (keys.arrowright || keys.d) dx += 1;
+      if (keys.arrowup || keys.w) forward += 1;
+      if (keys.arrowdown || keys.s) forward -= 1;
+      if (keys.arrowright || keys.d) right += 1;
+      if (keys.arrowleft || keys.a) right -= 1;
     }
 
     if (
       Math.abs(joystickVec.x) > 0.1 ||
       Math.abs(joystickVec.y) > 0.1
     ) {
-      dx = joystickVec.x;
-      dy = joystickVec.y;
+      forward = -joystickVec.y;
+      right = joystickVec.x;
+    }
+
+    // Convert to world-space movement.
+    let dx = 0;
+    let dy = 0;
+
+    if (forward !== 0 || right !== 0) {
+      if (currentMode === "2d") {
+        // 2D: world-aligned (W = up on screen = negative Y).
+        dx = right;
+        dy = -forward;
+      } else {
+        // 3D: camera-relative.
+        const yaw = world3D ? world3D.getCameraYaw() : 0;
+        const sinY = Math.sin(yaw);
+        const cosY = Math.cos(yaw);
+
+        // Forward vector in world XY: (-sin(yaw), -cos(yaw))
+        // Right vector in world XY:   ( cos(yaw), -sin(yaw))
+        dx = -sinY * forward + cosY * right;
+        dy = -cosY * forward - sinY * right;
+      }
     }
 
     // Player movement.

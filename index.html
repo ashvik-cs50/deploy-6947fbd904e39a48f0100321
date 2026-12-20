@@ -6,7 +6,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>CubeClub</title>
 <link rel="icon" type="image/png" href="favicon.png">
+<!-- Manifest disabled during Codespaces/dev because forwarded ports redirect
+     this request to the GitHub sign-in page, which fails CORS.
+     Re-enable when deploying to a real host:
 <link rel="manifest" href="manifest.json">
+-->
 <style>
 * {
   box-sizing: border-box;
@@ -78,7 +82,6 @@ html, body {
   gap: 14px;
 }
 
-/* Setup: soft gradient backdrop + emoji badge */
 #setup-screen {
   background:
     radial-gradient(circle at 15% 15%, rgba(165, 180, 252, 0.55) 0%, transparent 55%),
@@ -101,7 +104,6 @@ body.dark-mode #setup-screen {
   margin-bottom: 4px;
 }
 
-/* Home: subtle accent glow behind content */
 #home-screen {
   background:
     radial-gradient(circle at 50% 0%, var(--accent-soft) 0%, transparent 55%),
@@ -112,7 +114,6 @@ body.dark-mode #setup-screen {
   background: var(--bg);
 }
 
-/* Constrain children width */
 #setup-screen > h2,
 #setup-screen > input,
 #setup-screen > button,
@@ -123,7 +124,6 @@ body.dark-mode #setup-screen {
   max-width: 360px;
 }
 
-/* ---------- Headings ---------- */
 h2 {
   font-size: 26px;
   font-weight: 800;
@@ -138,7 +138,7 @@ h2 {
   background: linear-gradient(135deg, #6366f1 0%, #a855f7 100%);
   -webkit-background-clip: text;
   background-clip: text;
-  color: #6366f1; /* fallback */
+  color: #6366f1;
   -webkit-text-fill-color: transparent;
 }
 
@@ -154,7 +154,6 @@ body.dark-mode #setup-screen h2 {
   color: var(--accent);
 }
 
-/* ---------- Inputs ---------- */
 input[type="text"],
 input[type="password"],
 input[type="color"],
@@ -191,7 +190,6 @@ input[type="color"] {
   cursor: pointer;
 }
 
-/* ---------- Buttons ---------- */
 button {
   font-family: inherit;
   padding: 12px 20px;
@@ -228,13 +226,11 @@ button.active-mode {
   background: #2563eb;
 }
 
-/* Primary CTA on setup */
 #startBtn {
   padding: 14px 20px;
   font-size: 16px;
 }
 
-/* ---------- Home screen ---------- */
 #previewCanvas {
   border-radius: var(--radius-lg);
   border: 1px solid var(--border);
@@ -256,12 +252,10 @@ button.active-mode {
   font-size: 14px;
 }
 
-/* Full-width the odd last button (Logout) */
 #home-screen > div button:last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
 
-/* ---------- Customize screen ---------- */
 #customize-screen label {
   display: block;
   width: 100%;
@@ -297,7 +291,6 @@ button.active-mode {
   flex: 1;
 }
 
-/* ---------- Game screen ---------- */
 #game-screen {
   position: fixed;
   inset: 0;
@@ -327,6 +320,23 @@ button.active-mode {
   opacity: 0;
   transition: opacity 0.55s ease;
   z-index: 9;
+}
+
+/* ---------- Crosshair (first-person) ---------- */
+#crosshair {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35),
+    0 0 6px rgba(0, 0, 0, 0.45);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  display: none;
+  z-index: 11;
 }
 
 /* ---------- Chat ---------- */
@@ -468,7 +478,6 @@ button.active-mode {
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
 }
 
-/* ---------- Touch devices ---------- */
 @media (pointer: coarse) {
   #joystick-container { display: block; }
   #chat-container { display: none; }
@@ -526,6 +535,7 @@ button.active-mode {
   <div id="scene-mount"></div>
   <canvas id="canvas-2d"></canvas>
   <div id="mode-flash"></div>
+  <div id="crosshair"></div>
   <div id="chat-container">
     <div id="messages"></div>
     <div id="chat-row">
@@ -535,6 +545,7 @@ button.active-mode {
   </div>
   <div class="hud-top-right">
     <button id="toggleChatBtn" type="button">Chat</button>
+    <button id="cameraModeBtn" type="button">1st Person</button>
     <button id="switchModeBtn" type="button">2D View</button>
     <button id="backFromGameBtn" type="button">Home</button>
   </div>
@@ -593,7 +604,7 @@ button.active-mode {
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js";
 import { getDatabase } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-database.js";
-import { CubeClub, setThemeMode, setViewMode } from "./app.js";
+import { CubeClub, setThemeMode, setViewMode, setCameraMode } from "./app.js";
 import { SKINS, drawCubeSkin } from "./skins.js";
 
 try {
@@ -628,7 +639,9 @@ try {
   const toggleThemeBtn = document.getElementById("toggleThemeBtn");
   const backFromGameBtn = document.getElementById("backFromGameBtn");
   const switchModeBtn = document.getElementById("switchModeBtn");
+  const cameraModeBtn = document.getElementById("cameraModeBtn");
   const modeFlash = document.getElementById("mode-flash");
+  const crosshair = document.getElementById("crosshair");
 
   const previewCanvas = document.getElementById("previewCanvas");
   const pCtx = previewCanvas.getContext("2d");
@@ -654,12 +667,20 @@ try {
   let cubeSize = parseInt(localStorage.getItem("cube_size")) || 40;
   let cubeSkin = localStorage.getItem("cube_skin") || "solid";
   let viewMode = localStorage.getItem("cubeclub_view_mode") === "2d" ? "2d" : "3d";
+  let cameraMode = localStorage.getItem("cubeclub_camera_mode") === "first" ? "first" : "third";
   let darkMode = localStorage.getItem("cubeclub_theme") === "dark";
+  let gameActive = false;
 
   function syncModeButtons() {
     toggleModeHomeBtn.textContent = `Mode: ${viewMode.toUpperCase()}`;
     switchModeBtn.textContent = viewMode === "3d" ? "2D View" : "3D View";
     viewModeSelect.value = viewMode;
+  }
+
+  function syncCameraModeUI() {
+    cameraModeBtn.textContent = cameraMode === "first" ? "3rd Person" : "1st Person";
+    cameraModeBtn.style.display = viewMode === "3d" ? "inline-block" : "none";
+    crosshair.style.display = (viewMode === "3d" && cameraMode === "first" && gameActive) ? "block" : "none";
   }
 
   function applyTheme() {
@@ -668,6 +689,7 @@ try {
     drawPreview();
   }
   syncModeButtons();
+  syncCameraModeUI();
   applyTheme();
 
   function drawPreview() {
@@ -686,12 +708,14 @@ try {
   drawPreview();
 
   function showHome() {
+    gameActive = false;
     setupScreen.style.display = "none";
     homeScreen.style.display = "flex";
     gameScreen.style.display = "none";
     customizeScreen.style.display = "none";
     displayName.textContent = savedName;
     drawPreview();
+    syncCameraModeUI();
   }
 
   function showGame() {
@@ -699,8 +723,10 @@ try {
     homeScreen.style.display = "none";
     gameScreen.style.display = "block";
     customizeScreen.style.display = "none";
+    gameActive = true;
     syncModeButtons();
-    CubeClub(database, savedName, cubeColor, cubeSize, darkMode, cubeSkin, viewMode);
+    syncCameraModeUI();
+    CubeClub(database, savedName, cubeColor, cubeSize, darkMode, cubeSkin, viewMode, cameraMode);
   }
 
   function showCustomize() {
@@ -716,7 +742,16 @@ try {
     viewMode = nextMode === "2d" ? "2d" : "3d";
     localStorage.setItem("cubeclub_view_mode", viewMode);
     syncModeButtons();
+    syncCameraModeUI();
     setViewMode(viewMode, modeFlash);
+  }
+
+  function toggleCameraMode() {
+    if (viewMode !== "3d") return;
+    cameraMode = cameraMode === "first" ? "third" : "first";
+    localStorage.setItem("cubeclub_camera_mode", cameraMode);
+    setCameraMode(cameraMode);
+    syncCameraModeUI();
   }
 
   startBtn.dataset.wired = "1";
@@ -737,7 +772,9 @@ try {
   customBtn.addEventListener("click", showCustomize);
   toggleModeHomeBtn.addEventListener("click", () => switchViewMode(viewMode === "3d" ? "2d" : "3d"));
   switchModeBtn.addEventListener("click", () => switchViewMode(viewMode === "3d" ? "2d" : "3d"));
+  cameraModeBtn.addEventListener("click", toggleCameraMode);
   backFromGameBtn.addEventListener("click", showHome);
+
   cubeColorPicker.addEventListener("input", () => {
     cubeColor = cubeColorPicker.value;
     drawPreview();
@@ -760,6 +797,7 @@ try {
     localStorage.setItem("cube_skin", cubeSkin);
     localStorage.setItem("cubeclub_view_mode", viewMode);
     syncModeButtons();
+    syncCameraModeUI();
     drawPreview();
     alert("Customization saved!");
   });
@@ -772,14 +810,36 @@ try {
   logoutBtn.addEventListener("click", () => {
     localStorage.removeItem("cubeclub_name");
     savedName = null;
+    gameActive = false;
     setupScreen.style.display = "flex";
     homeScreen.style.display = "none";
     gameScreen.style.display = "none";
     customizeScreen.style.display = "none";
+    syncCameraModeUI();
   });
 
   toggleChatBtn.addEventListener("click", () => {
     chatContainer.style.display = chatContainer.style.display === "flex" ? "none" : "flex";
+  });
+
+  // V key toggles first/third person while in 3D.
+  window.addEventListener("keydown", (event) => {
+    if (!gameActive) return;
+    if (event.key.toLowerCase() !== "v") return;
+    if (viewMode !== "3d") return;
+
+    const active = document.activeElement;
+    if (
+      active &&
+      (active.tagName === "INPUT" ||
+        active.tagName === "TEXTAREA" ||
+        active.isContentEditable)
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+    toggleCameraMode();
   });
 
   if (savedName) showHome();

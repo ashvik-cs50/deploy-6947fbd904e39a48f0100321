@@ -140,7 +140,6 @@ export function drawMinimap2D(
     );
   }
 
-  // Subtle building blocks for spatial reference.
   for (const building of BUILDINGS) {
     ctx.fillStyle = "rgba(255,255,255,0.18)";
     ctx.fillRect(
@@ -380,7 +379,6 @@ function makeShirtTexture(color, skin = "solid") {
 
   ctx.restore();
 
-  // Shirt seams and subtle border.
   ctx.strokeStyle = "rgba(0,0,0,0.12)";
   ctx.lineWidth = 5;
   ctx.strokeRect(3, 3, 250, 250);
@@ -690,7 +688,7 @@ export function create3DWorld(container, initialDarkMode = false) {
     hair.position.y = 11;
     headPivot.add(hair);
 
-    // Eyes — pushed slightly forward so they're visible past the sphere.
+    // Eyes.
     const eyeMaterial = new THREE.MeshStandardMaterial({
       color: 0x202020
     });
@@ -847,7 +845,6 @@ export function create3DWorld(container, initialDarkMode = false) {
         state.previousZ = targetZ;
       }
 
-      // Smooth position changes slightly for remote players.
       if (name === selfName) {
         object.position.x = targetX;
         object.position.z = targetZ;
@@ -867,7 +864,6 @@ export function create3DWorld(container, initialDarkMode = false) {
         );
       }
 
-      // Update the selected shirt design if it changes.
       const nextColor = player.color || "#6ea8ff";
       const nextSkin = player.skin || "solid";
 
@@ -911,7 +907,6 @@ export function create3DWorld(container, initialDarkMode = false) {
     for (const object of playerObjects.values()) {
       const state = object.userData;
 
-      // Keep movement active briefly between network updates.
       if (now - state.lastMovedAt > 180) {
         state.speed = THREE.MathUtils.damp(
           state.speed,
@@ -1036,33 +1031,54 @@ export function create3DWorld(container, initialDarkMode = false) {
   }
 
   // ==================================================
-  // FOLLOW CAMERA
+  // CAMERA
   // ==================================================
 
   const followCamera = {
     yaw: 0,
-    pitch: 0.48,
+    pitch: 0.48,          // third-person elevation
+    firstPitch: 0,        // first-person look elevation
     distance: 560,
     targetHeight: 45,
-    initialized: false
+    mode: "third"         // "first" | "third"
   };
 
   function updateFollowCamera(lookDelta = {}) {
     followCamera.yaw -= (lookDelta.dx || 0) * 0.004;
 
-    followCamera.pitch += (lookDelta.dy || 0) * 0.003;
+    if (followCamera.mode === "first") {
+      followCamera.firstPitch -= (lookDelta.dy || 0) * 0.003;
+      followCamera.firstPitch = THREE.MathUtils.clamp(
+        followCamera.firstPitch,
+        -0.8,
+        0.8
+      );
+    } else {
+      followCamera.pitch += (lookDelta.dy || 0) * 0.003;
+      followCamera.pitch = THREE.MathUtils.clamp(
+        followCamera.pitch,
+        0.12,
+        1.25
+      );
+    }
+  }
 
-    followCamera.pitch = THREE.MathUtils.clamp(
-      followCamera.pitch,
-      0.12,
-      1.25
-    );
+  function setCameraMode(mode) {
+    followCamera.mode = mode === "first" ? "first" : "third";
+  }
+
+  function getCameraMode() {
+    return followCamera.mode;
+  }
+
+  function getCameraYaw() {
+    return followCamera.yaw;
   }
 
   function resetFollowCamera() {
     followCamera.yaw = 0;
     followCamera.pitch = 0.48;
-    followCamera.initialized = false;
+    followCamera.firstPitch = 0;
   }
 
   function getCameraPose(name, mode3D) {
@@ -1086,6 +1102,27 @@ export function create3DWorld(container, initialDarkMode = false) {
     const center = player.position.clone();
 
     if (mode3D) {
+      if (followCamera.mode === "first") {
+        const yaw = followCamera.yaw;
+        const fp = followCamera.firstPitch;
+
+        // Eye position: head center is at group.y + 83, eyes at +84.
+        const eyePos = new THREE.Vector3(center.x, center.y + 84, center.z);
+
+        const cosPitch = Math.cos(fp);
+        const forward = new THREE.Vector3(
+          -Math.sin(yaw) * cosPitch,
+          Math.sin(fp),
+          -Math.cos(yaw) * cosPitch
+        );
+
+        return {
+          position: eyePos,
+          target: eyePos.clone().add(forward.multiplyScalar(100))
+        };
+      }
+
+      // Third person — existing orbit logic.
       const distance = followCamera.distance;
       const pitch = followCamera.pitch;
       const yaw = followCamera.yaw;
@@ -1158,16 +1195,36 @@ export function create3DWorld(container, initialDarkMode = false) {
 
     previousRenderTime = now;
 
+    // Hide the local player mesh in first-person 3D.
+    const localPlayer = playerObjects.get(selfName);
+    if (localPlayer) {
+      localPlayer.visible = !(targetIs3D && followCamera.mode === "first");
+    }
+
     const pose = getCameraPose(selfName, targetIs3D);
-    const posLerp = transitionProgress >= 1 ? 0.12 : 0.08;
 
-    camera.position.lerp(pose.position, posLerp);
+    const isFirstPerson = targetIs3D && followCamera.mode === "first";
+    const inTransition = transitionProgress < 1;
 
-    if (!targetInitialized) {
+    if (isFirstPerson && !inTransition) {
+      // Instant for snappy first-person controls.
+      camera.position.copy(pose.position);
       currentTarget.copy(pose.target);
       targetInitialized = true;
     } else {
-      currentTarget.lerp(pose.target, posLerp);
+      // Lerp for third-person and transitions.
+      const posLerp = isFirstPerson
+        ? 0.15
+        : (inTransition ? 0.08 : 0.12);
+
+      camera.position.lerp(pose.position, posLerp);
+
+      if (!targetInitialized) {
+        currentTarget.copy(pose.target);
+        targetInitialized = true;
+      } else {
+        currentTarget.lerp(pose.target, posLerp);
+      }
     }
 
     camera.lookAt(currentTarget);
@@ -1247,6 +1304,9 @@ export function create3DWorld(container, initialDarkMode = false) {
     removeChatBubble,
     updateFollowCamera,
     resetFollowCamera,
+    setCameraMode,
+    getCameraMode,
+    getCameraYaw,
     render,
     dispose
   };
