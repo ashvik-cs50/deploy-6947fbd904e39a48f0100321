@@ -12,31 +12,292 @@
   box-sizing: border-box;
 }
 
+/* ---------- Theme tokens ---------- */
+:root {
+  --bg: #eef1f8;
+  --surface: rgba(255, 255, 255, 0.86);
+  --surface-solid: #ffffff;
+  --border: rgba(15, 23, 42, 0.1);
+  --border-strong: rgba(15, 23, 42, 0.18);
+  --text: #141824;
+  --text-muted: #5b6478;
+  --accent: #6366f1;
+  --accent-hover: #4f46e5;
+  --accent-soft: rgba(99, 102, 241, 0.14);
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 6px 18px rgba(15, 23, 42, 0.1);
+  --shadow-lg: 0 24px 60px rgba(15, 23, 42, 0.16);
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 18px;
+}
+
+body.dark-mode {
+  --bg: #0e1118;
+  --surface: rgba(30, 34, 46, 0.86);
+  --surface-solid: #1c202a;
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text: #e8ebf2;
+  --text-muted: #9aa3b2;
+  --accent: #818cf8;
+  --accent-hover: #6366f1;
+  --accent-soft: rgba(129, 140, 248, 0.16);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+
+/* ---------- Base ---------- */
 html, body {
-  font-family: Arial, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    Helvetica, Arial, sans-serif;
   margin: 0;
   padding: 0;
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #f0f0f0;
-  color: #222;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.3s ease, color 0.3s ease;
 }
 
-body.dark-mode {
-  background: #18181b;
-  color: #eee;
-}
-
-#setup-screen, #home-screen, #customize-screen {
+/* ---------- Menu screens ---------- */
+#setup-screen,
+#home-screen,
+#customize-screen {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   width: 100vw;
   height: 100vh;
+  padding: 24px;
+  gap: 14px;
 }
 
+/* Setup: soft gradient backdrop + emoji badge */
+#setup-screen {
+  background:
+    radial-gradient(circle at 15% 15%, rgba(165, 180, 252, 0.55) 0%, transparent 55%),
+    radial-gradient(circle at 85% 85%, rgba(196, 181, 253, 0.55) 0%, transparent 55%),
+    linear-gradient(135deg, #eef2ff 0%, #f5f3ff 100%);
+}
+
+body.dark-mode #setup-screen {
+  background:
+    radial-gradient(circle at 15% 15%, rgba(49, 46, 129, 0.8) 0%, transparent 55%),
+    radial-gradient(circle at 85% 85%, rgba(76, 29, 149, 0.8) 0%, transparent 55%),
+    linear-gradient(135deg, #0b1020 0%, #1e1b4b 100%);
+}
+
+#setup-screen::before {
+  content: "🧊";
+  font-size: 56px;
+  line-height: 1;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.18));
+  margin-bottom: 4px;
+}
+
+/* Home: subtle accent glow behind content */
+#home-screen {
+  background:
+    radial-gradient(circle at 50% 0%, var(--accent-soft) 0%, transparent 55%),
+    var(--bg);
+}
+
+#customize-screen {
+  background: var(--bg);
+}
+
+/* Constrain children width */
+#setup-screen > h2,
+#setup-screen > input,
+#setup-screen > button,
+#home-screen > h2,
+#home-screen > div,
+#customize-screen > * {
+  width: 100%;
+  max-width: 360px;
+}
+
+/* ---------- Headings ---------- */
+h2 {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+  line-height: 1.2;
+  margin: 0 0 6px;
+  text-align: center;
+}
+
+#setup-screen h2 {
+  font-size: 30px;
+  background: linear-gradient(135deg, #6366f1 0%, #a855f7 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: #6366f1; /* fallback */
+  -webkit-text-fill-color: transparent;
+}
+
+body.dark-mode #setup-screen h2 {
+  background: linear-gradient(135deg, #a5b4fc 0%, #d8b4fe 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: #a5b4fc;
+  -webkit-text-fill-color: transparent;
+}
+
+#displayName {
+  color: var(--accent);
+}
+
+/* ---------- Inputs ---------- */
+input[type="text"],
+input[type="password"],
+input[type="color"],
+select {
+  width: 100%;
+  padding: 12px 14px;
+  font-family: inherit;
+  font-size: 15px;
+  border-radius: var(--radius);
+  border: 1.5px solid var(--border);
+  background: var(--surface-solid);
+  color: var(--text);
+  margin: 0;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+input[type="text"]:focus,
+input[type="password"]:focus,
+input[type="color"]:focus,
+select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+input::placeholder {
+  color: var(--text-muted);
+  opacity: 0.8;
+}
+
+input[type="color"] {
+  padding: 4px;
+  height: 46px;
+  cursor: pointer;
+}
+
+/* ---------- Buttons ---------- */
+button {
+  font-family: inherit;
+  padding: 12px 20px;
+  margin: 0;
+  border-radius: var(--radius);
+  border: none;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.15s ease, background-color 0.2s ease,
+    box-shadow 0.2s ease;
+  box-shadow: var(--shadow-sm);
+}
+
+button:hover {
+  background: var(--accent-hover);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+}
+
+button:active {
+  transform: translateY(0);
+  box-shadow: var(--shadow-sm);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button.active-mode {
+  background: #2563eb;
+}
+
+/* Primary CTA on setup */
+#startBtn {
+  padding: 14px 20px;
+  font-size: 16px;
+}
+
+/* ---------- Home screen ---------- */
+#previewCanvas {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface-solid);
+  box-shadow: var(--shadow-md);
+  margin: 4px 0 6px;
+}
+
+#home-screen > div {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 0;
+}
+
+#home-screen > div button {
+  width: 100%;
+  padding: 12px 12px;
+  font-size: 14px;
+}
+
+/* Full-width the odd last button (Logout) */
+#home-screen > div button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+/* ---------- Customize screen ---------- */
+#customize-screen label {
+  display: block;
+  width: 100%;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  margin-top: 4px;
+}
+
+#customize-screen label > input,
+#customize-screen label > select {
+  margin-top: 6px;
+  text-transform: none;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text);
+  font-size: 15px;
+}
+
+#customize-screen label > br {
+  display: none;
+}
+
+#customize-screen > div {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+#customize-screen > div button {
+  flex: 1;
+}
+
+/* ---------- Game screen ---------- */
 #game-screen {
   position: fixed;
   inset: 0;
@@ -45,7 +306,8 @@ body.dark-mode {
   overflow: hidden;
 }
 
-#scene-mount, #canvas-2d {
+#scene-mount,
+#canvas-2d {
   position: fixed;
   inset: 0;
   width: 100vw;
@@ -57,141 +319,156 @@ body.dark-mode {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(circle, rgba(255,255,255,0.28) 0%, rgba(0,0,0,0.45) 100%);
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(0, 0, 0, 0.45) 100%
+  );
   opacity: 0;
   transition: opacity 0.55s ease;
   z-index: 9;
 }
 
-button {
-  padding: 10px 20px;
-  margin: 5px;
-  border-radius: 8px;
-  border: none;
-  background: #555;
-  color: #fff;
-  font-size: 16px;
-  cursor: pointer;
-}
-
-button:hover {
-  background: #333;
-}
-
-button.active-mode {
-  background: #2563eb;
-}
-
-#setup-screen input,
-#customize-screen input,
-#customize-screen select {
-  width: 240px;
-  margin: 8px 0;
-  padding: 10px;
-  font-size: 16px;
-  border-radius: 8px;
-  border: 1px solid #aaa;
-}
-
+/* ---------- Chat ---------- */
 #chat-container {
-  width: 270px;
-  border: 1px solid rgba(0,0,0,0.2);
-  padding: 8px;
-  background: rgba(255,255,255,0.82);
-  backdrop-filter: blur(6px);
-  border-radius: 10px;
+  width: 292px;
+  padding: 10px;
   position: fixed;
   top: 12px;
   left: 12px;
   display: flex;
   flex-direction: column;
+  gap: 8px;
   z-index: 10;
-}
-
-body.dark-mode #chat-container {
-  background: rgba(30,30,35,0.82);
-  border: 1px solid rgba(255,255,255,0.18);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
 }
 
 #messages {
-  height: 170px;
+  height: 190px;
   overflow-y: auto;
-  margin-bottom: 6px;
-  font-size: 14px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  padding-right: 4px;
+}
+
+#messages::-webkit-scrollbar {
+  width: 6px;
+}
+
+#messages::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 3px;
 }
 
 #messages div {
-  margin-bottom: 4px;
+  margin-bottom: 5px;
   word-wrap: break-word;
 }
 
 #chat-row {
   display: flex;
-  gap: 4px;
+  gap: 6px;
 }
 
 #chatInput {
   flex: 1;
-  padding: 6px 8px;
-  border-radius: 6px;
-  border: 1px solid #aaa;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border);
+  background: var(--surface-solid);
+  color: var(--text);
+  font-size: 13.5px;
+}
+
+#chatInput:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 #sendBtn {
-  padding: 6px 12px;
+  padding: 8px 14px;
   margin: 0;
-  font-size: 14px;
+  font-size: 13.5px;
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
 }
 
+/* ---------- Top-right HUD ---------- */
 .hud-top-right {
   position: fixed;
   top: 12px;
   right: 12px;
   display: flex;
-  gap: 6px;
+  gap: 8px;
   z-index: 10;
 }
 
 .hud-top-right button {
-  padding: 8px 12px;
+  padding: 8px 14px;
   margin: 0;
-  font-size: 14px;
+  font-size: 13.5px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+}
+
+.hud-top-right button:hover {
+  background: var(--surface-solid);
+  color: var(--text);
 }
 
 #toggleChatBtn {
   display: none;
 }
 
+/* ---------- Joystick ---------- */
 #joystick-container {
   display: none;
   position: fixed;
   bottom: 24px;
   left: 24px;
-  width: 100px;
-  height: 100px;
+  width: 110px;
+  height: 110px;
   touch-action: none;
   z-index: 10;
 }
 
-#joystick-base, #joystick-thumb {
+#joystick-base,
+#joystick-thumb {
   position: absolute;
   border-radius: 50%;
 }
 
 #joystick-base {
-  width: 100px;
-  height: 100px;
-  background: rgba(0,0,0,0.3);
+  width: 110px;
+  height: 110px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 #joystick-thumb {
-  width: 50px;
-  height: 50px;
-  background: rgba(0,0,0,0.65);
-  left: 25px;
-  top: 25px;
+  width: 52px;
+  height: 52px;
+  background: rgba(255, 255, 255, 0.85);
+  left: 29px;
+  top: 29px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
 }
 
+/* ---------- Touch devices ---------- */
 @media (pointer: coarse) {
   #joystick-container { display: block; }
   #chat-container { display: none; }
