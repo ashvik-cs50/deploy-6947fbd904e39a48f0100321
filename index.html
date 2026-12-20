@@ -63,21 +63,6 @@ body.dark-mode {
   z-index: 9;
 }
 
-#freecam-hint {
-  position: fixed;
-  bottom: 14px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 6px 12px;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.65);
-  color: #fff;
-  font-size: 12px;
-  display: none;
-  pointer-events: none;
-  z-index: 10;
-}
-
 button {
   padding: 10px 20px;
   margin: 5px;
@@ -273,11 +258,9 @@ body.dark-mode #chat-container {
   </div>
   <div class="hud-top-right">
     <button id="toggleChatBtn" type="button">Chat</button>
-    <button id="freecamBtn" type="button">Freecam</button>
     <button id="switchModeBtn" type="button">2D View</button>
     <button id="backFromGameBtn" type="button">Home</button>
   </div>
-  <div id="freecam-hint">Freecam: Drag / Pointer Lock to look · WASD move · E/Space up · Q down · Shift boost</div>
   <div id="joystick-container">
     <div id="joystick-base"></div>
     <div id="joystick-thumb"></div>
@@ -333,7 +316,7 @@ body.dark-mode #chat-container {
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js";
 import { getDatabase } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-database.js";
-import { CubeClub, setThemeMode, setViewMode, setFreeCam } from "./app.js";
+import { CubeClub, setThemeMode, setViewMode } from "./app.js";
 import { SKINS, drawCubeSkin } from "./skins.js";
 
 try {
@@ -368,8 +351,6 @@ try {
   const toggleThemeBtn = document.getElementById("toggleThemeBtn");
   const backFromGameBtn = document.getElementById("backFromGameBtn");
   const switchModeBtn = document.getElementById("switchModeBtn");
-  const freecamBtn = document.getElementById("freecamBtn");
-  const freecamHint = document.getElementById("freecam-hint");
   const modeFlash = document.getElementById("mode-flash");
 
   const previewCanvas = document.getElementById("previewCanvas");
@@ -397,20 +378,11 @@ try {
   let cubeSkin = localStorage.getItem("cube_skin") || "solid";
   let viewMode = localStorage.getItem("cubeclub_view_mode") === "2d" ? "2d" : "3d";
   let darkMode = localStorage.getItem("cubeclub_theme") === "dark";
-  let freeCamOn = false;
-
-  function syncFreeCamUI() {
-    freecamBtn.classList.toggle("active-mode", freeCamOn);
-    freecamBtn.textContent = freeCamOn ? "Freecam: ON" : "Freecam";
-    freecamHint.style.display = freeCamOn && viewMode === "3d" ? "block" : "none";
-  }
 
   function syncModeButtons() {
     toggleModeHomeBtn.textContent = `Mode: ${viewMode.toUpperCase()}`;
     switchModeBtn.textContent = viewMode === "3d" ? "2D View" : "3D View";
-    freecamBtn.style.display = viewMode === "3d" ? "inline-block" : "none";
     viewModeSelect.value = viewMode;
-    syncFreeCamUI();
   }
 
   function applyTheme() {
@@ -437,9 +409,6 @@ try {
   drawPreview();
 
   function showHome() {
-    freeCamOn = false;
-    setFreeCam(false, savedName);
-    syncFreeCamUI();
     setupScreen.style.display = "none";
     homeScreen.style.display = "flex";
     gameScreen.style.display = "none";
@@ -449,7 +418,6 @@ try {
   }
 
   function showGame() {
-    freeCamOn = false;
     setupScreen.style.display = "none";
     homeScreen.style.display = "none";
     gameScreen.style.display = "block";
@@ -469,7 +437,6 @@ try {
 
   function switchViewMode(nextMode) {
     viewMode = nextMode === "2d" ? "2d" : "3d";
-    if (viewMode === "2d") freeCamOn = false;
     localStorage.setItem("cubeclub_view_mode", viewMode);
     syncModeButtons();
     setViewMode(viewMode, modeFlash);
@@ -493,11 +460,6 @@ try {
   customBtn.addEventListener("click", showCustomize);
   toggleModeHomeBtn.addEventListener("click", () => switchViewMode(viewMode === "3d" ? "2d" : "3d"));
   switchModeBtn.addEventListener("click", () => switchViewMode(viewMode === "3d" ? "2d" : "3d"));
-  freecamBtn.addEventListener("click", () => {
-    if (viewMode !== "3d") return;
-    freeCamOn = setFreeCam(!freeCamOn, savedName);
-    syncFreeCamUI();
-  });
   backFromGameBtn.addEventListener("click", showHome);
   cubeColorPicker.addEventListener("input", () => {
     cubeColor = cubeColorPicker.value;

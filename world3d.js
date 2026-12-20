@@ -1,4 +1,3 @@
-
 import * as THREE from "https://esm.sh/three@0.170.0";
 
 // ==================================================
@@ -8,8 +7,7 @@ import * as THREE from "https://esm.sh/three@0.170.0";
 export const WORLD = {
   width: 3600,
   height: 2700,
-  gridSize: 90,
-  scale: 10
+  gridSize: 90
 };
 
 export function clampToWorld(x, y, size = 40) {
@@ -139,6 +137,17 @@ export function drawMinimap2D(
       y + zone.y * scaleY,
       zone.w * scaleX,
       zone.h * scaleY
+    );
+  }
+
+  // Subtle building blocks for spatial reference.
+  for (const building of BUILDINGS) {
+    ctx.fillStyle = "rgba(255,255,255,0.18)";
+    ctx.fillRect(
+      x + building.x * scaleX,
+      y + building.y * scaleY,
+      building.w * scaleX,
+      building.h * scaleY
     );
   }
 
@@ -681,7 +690,7 @@ export function create3DWorld(container, initialDarkMode = false) {
     hair.position.y = 11;
     headPivot.add(hair);
 
-    // Eyes.
+    // Eyes — pushed slightly forward so they're visible past the sphere.
     const eyeMaterial = new THREE.MeshStandardMaterial({
       color: 0x202020
     });
@@ -692,7 +701,7 @@ export function create3DWorld(container, initialDarkMode = false) {
         eyeMaterial
       );
 
-      eye.position.set(side * 5, 7, 13.2);
+      eye.position.set(side * 5, 7, 14.2);
       headPivot.add(eye);
     }
 
@@ -789,8 +798,9 @@ export function create3DWorld(container, initialDarkMode = false) {
   // PLAYER SYNC
   // ==================================================
 
-  function syncPlayers(players, selfName) {
+  function syncPlayers(players, selfName, deltaTime = 0.016) {
     const now = performance.now();
+    const dt = Math.min(deltaTime, 0.05);
 
     for (const [name, player] of Object.entries(players)) {
       if (!player) continue;
@@ -846,14 +856,14 @@ export function create3DWorld(container, initialDarkMode = false) {
           object.position.x,
           targetX,
           14,
-          0.016
+          dt
         );
 
         object.position.z = THREE.MathUtils.damp(
           object.position.z,
           targetZ,
           14,
-          0.016
+          dt
         );
       }
 
@@ -1038,7 +1048,6 @@ export function create3DWorld(container, initialDarkMode = false) {
   };
 
   function updateFollowCamera(lookDelta = {}) {
-    // Mouse drag rotates the camera around the player.
     followCamera.yaw -= (lookDelta.dx || 0) * 0.004;
 
     followCamera.pitch += (lookDelta.dy || 0) * 0.003;
@@ -1128,6 +1137,12 @@ export function create3DWorld(container, initialDarkMode = false) {
   // ==================================================
 
   let previousRenderTime = performance.now();
+  let currentTarget = new THREE.Vector3(
+    WORLD.width / 2,
+    0,
+    WORLD.height / 2
+  );
+  let targetInitialized = false;
 
   function render(
     selfName,
@@ -1144,13 +1159,18 @@ export function create3DWorld(container, initialDarkMode = false) {
     previousRenderTime = now;
 
     const pose = getCameraPose(selfName, targetIs3D);
+    const posLerp = transitionProgress >= 1 ? 0.12 : 0.08;
 
-    camera.position.lerp(
-      pose.position,
-      transitionProgress >= 1 ? 0.12 : 0.08
-    );
+    camera.position.lerp(pose.position, posLerp);
 
-    camera.lookAt(pose.target);
+    if (!targetInitialized) {
+      currentTarget.copy(pose.target);
+      targetInitialized = true;
+    } else {
+      currentTarget.lerp(pose.target, posLerp);
+    }
+
+    camera.lookAt(currentTarget);
 
     updateAvatarAnimations(now, deltaTime);
     updateChatBubbles(now);

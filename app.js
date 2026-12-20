@@ -1,4 +1,3 @@
-
 import {
   ref,
   set,
@@ -67,18 +66,17 @@ export function setViewMode(nextMode, overlayEl) {
   };
 
   if (overlayEl) {
+    // Commit opacity=1 with no transition, then re-enable the fade
+    // and drop back to 0 so the flash is actually visible.
+    overlayEl.style.transition = "none";
     overlayEl.style.opacity = "1";
+    void overlayEl.offsetWidth;
+    overlayEl.style.transition = "opacity 0.55s ease";
 
     requestAnimationFrame(() => {
       overlayEl.style.opacity = "0";
     });
   }
-}
-
-// Compatibility for old UI code.
-// Detached Freecam has been removed.
-export function setFreeCam() {
-  console.warn("Detached Freecam has been removed. Use left-click camera dragging.");
 }
 
 // ==================================================
@@ -127,6 +125,11 @@ export function CubeClub(
 
   const ctx2D = canvas2D.getContext("2d");
 
+  // Logical (CSS-pixel) viewport size for the 2D canvas.
+  // The backing store is scaled by devicePixelRatio so text is crisp.
+  let logicalWidth = window.innerWidth;
+  let logicalHeight = window.innerHeight;
+
   const chatInput = document.getElementById("chatInput");
   const sendBtn = document.getElementById("sendBtn");
   const messagesDiv = document.getElementById("messages");
@@ -163,6 +166,10 @@ export function CubeClub(
 
   set(thisPlayerRef, makePlayerData());
   onDisconnect(thisPlayerRef).remove();
+
+  // Track the last position we pushed so we only write on actual movement.
+  let lastSentX = Math.round(localPos.x);
+  let lastSentY = Math.round(localPos.y);
 
   const unsubPlayers = onValue(playersRef, snapshot => {
     currentPlayers = snapshot.val() || {};
@@ -272,13 +279,11 @@ export function CubeClub(
 
   function openChat() {
     if (!chatInput) return;
-
     chatInput.focus();
   }
 
   function closeChat() {
     if (!chatInput) return;
-
     chatInput.blur();
     window.focus();
   }
@@ -372,6 +377,11 @@ export function CubeClub(
   // ==================================================
 
   function onKeyDown(event) {
+    // If a child handler (e.g. chatInput) already consumed this key,
+    // don't process it again. This prevents Enter from re-opening chat
+    // right after sendMessage() blurs the input.
+    if (event.defaultPrevented) return;
+
     const key = event.key.toLowerCase();
 
     // Chat shortcut: Enter opens chat.
@@ -429,12 +439,11 @@ export function CubeClub(
     if (event.button !== 0) return;
     if (currentMode !== "3d") return;
 
-    // Only drag when the actual 3D canvas is clicked.
     if (!sceneMount.contains(event.target)) return;
 
     if (
       event.target.closest("button") ||
-      event.target.closest("#chat") ||
+      event.target.closest("#chat-container") ||
       event.target.closest("#joystick-container")
     ) {
       return;
@@ -576,8 +585,18 @@ export function CubeClub(
   // ==================================================
 
   function resize2D() {
-    canvas2D.width = window.innerWidth;
-    canvas2D.height = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    logicalWidth = window.innerWidth;
+    logicalHeight = window.innerHeight;
+
+    canvas2D.width = Math.floor(logicalWidth * dpr);
+    canvas2D.height = Math.floor(logicalHeight * dpr);
+
+    canvas2D.style.width = logicalWidth + "px";
+    canvas2D.style.height = logicalHeight + "px";
+
+    ctx2D.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   resize2D();
@@ -676,20 +695,20 @@ export function CubeClub(
     const camX = Math.max(
       0,
       Math.min(
-        WORLD.width - canvas2D.width,
-        me.x + me.size / 2 - canvas2D.width / 2
+        WORLD.width - logicalWidth,
+        me.x + me.size / 2 - logicalWidth / 2
       )
     );
 
     const camY = Math.max(
       0,
       Math.min(
-        WORLD.height - canvas2D.height,
-        me.y + me.size / 2 - canvas2D.height / 2
+        WORLD.height - logicalHeight,
+        me.y + me.size / 2 - logicalHeight / 2
       )
     );
 
-    ctx2D.clearRect(0, 0, canvas2D.width, canvas2D.height);
+    ctx2D.clearRect(0, 0, logicalWidth, logicalHeight);
 
     ctx2D.save();
     ctx2D.translate(-camX, -camY);
@@ -733,8 +752,8 @@ export function CubeClub(
       ctx2D,
       playersToDraw,
       playerName,
-      canvas2D.width,
-      canvas2D.height
+      logicalWidth,
+      logicalHeight
     );
   }
 
@@ -798,10 +817,18 @@ export function CubeClub(
     lookDelta.x = 0;
     lookDelta.y = 0;
 
-    // Firebase sync.
+    // Firebase sync — only push when the rounded position actually changed.
     if (now - lastSync > 50) {
       lastSync = now;
-      set(thisPlayerRef, makePlayerData());
+
+      const rx = Math.round(localPos.x);
+      const ry = Math.round(localPos.y);
+
+      if (rx !== lastSentX || ry !== lastSentY) {
+        lastSentX = rx;
+        lastSentY = ry;
+        set(thisPlayerRef, makePlayerData());
+      }
     }
 
     const playersToDraw = {
@@ -832,7 +859,7 @@ export function CubeClub(
     }
 
     // Render.
-    world3D.syncPlayers(playersToDraw, playerName);
+    world3D.syncPlayers(playersToDraw, playerName, deltaTime);
 
     if (transition.active) {
       sceneMount.style.opacity = "1";
