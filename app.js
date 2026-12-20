@@ -74,6 +74,24 @@ export function CubeClub(database, playerName, cubeColor, cubeSize, darkMode, cu
 
   if (!listenersAttached) {
     listenersAttached = true;
+
+    const clearKeys = () => {
+      for (const k in keys) delete keys[k];
+      joystickVec.x = 0;
+      joystickVec.y = 0;
+      if (joystickThumb) joystickThumb.style.transform = "translate(0px, 0px)";
+    };
+
+    window.addEventListener("blur", clearKeys);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) clearKeys();
+    });
+
+    gameCanvas.addEventListener("pointerdown", () => {
+      if (document.activeElement === chatInput) chatInput.blur();
+      window.focus();
+    });
+
     window.addEventListener("keydown", (e) => {
       if (document.activeElement === chatInput) return;
       keys[e.key.toLowerCase()] = true;
