@@ -18,13 +18,20 @@ import {
 import { drawCubeSkin } from "./skins.js";
 
 // ==================================================
-// MOVEMENT CONSTANTS
+// MOVEMENT CONSTANTS (tuned for realistic feel)
 // ==================================================
 
-const WALK_SPEED = 300;    // units / second
-const SPRINT_SPEED = 550;  // units / second
-const JUMP_VELOCITY = 900; // units / second (upward)
-const GRAVITY = 2500;      // units / second²
+const WALK_SPEED = 300;      // units / second at full walk
+const SPRINT_SPEED = 550;    // units / second at full sprint
+const WALK_ACCEL = 1800;     // units / s² (takes ~0.17s to reach walk)
+const SPRINT_ACCEL = 2600;   // units / s² (takes ~0.21s to reach sprint)
+const WALK_DECEL = 2000;     // units / s² (stops in ~0.15s)
+const SPRINT_DECEL = 2400;   // units / s² (stops in ~0.23s)
+const AIR_CONTROL = 0.35;    // fraction of ground accel usable in air
+
+const JUMP_VELOCITY = 900;   // initial upward velocity
+const GRAVITY = 2800;        // downward acceleration
+const JUMP_CUT_FACTOR = 0.5; // velocity multiplier when space released early
 
 // ==================================================
 // GLOBAL STATE
@@ -175,20 +182,22 @@ export function CubeClub(
   const chatRef = ref(database, "chat");
   const thisPlayerRef = ref(database, `players/${playerName}`);
 
-  // Start at the center of tile (0, 0).
   localPos = {
     x: TILE_W / 2 - cubeSize / 2,
     y: TILE_H / 2 - cubeSize / 2
   };
 
-  // Local movement state.
+  // Local physics state.
+  let velX = 0;
+  let velY = 0;
   let localJumpY = 0;
   let localJumpVel = 0;
   let isGrounded = true;
-  let localSpeed = 0;      // 0 = idle, 1 = walk, 1.5 = sprint
+  let jumpSpaceHeld = false;
+  let localSpeed = 0;
   let isSprinting = false;
+  let landingImpact = 0;
 
-  // Local render data (unrounded for smoothness).
   const makeLocalData = () => ({
     color: cubeColor,
     size: cubeSize,
@@ -196,10 +205,10 @@ export function CubeClub(
     x: localPos.x,
     y: localPos.y,
     z: localJumpY,
-    spd: localSpeed
+    spd: localSpeed,
+    land: landingImpact
   });
 
-  // Network data (rounded to shrink payload).
   const makeNetworkData = () => ({
     color: cubeColor,
     size: cubeSize,
@@ -207,7 +216,8 @@ export function CubeClub(
     x: Math.round(localPos.x),
     y: Math.round(localPos.y),
     z: Math.round(localJumpY),
-    spd: localSpeed
+    spd: Math.round(localSpeed * 100) / 100,
+    land: Math.round(landingImpact * 10) / 10
   });
 
   set(thisPlayerRef, makeNetworkData());
@@ -216,13 +226,14 @@ export function CubeClub(
   let lastSentX = Math.round(localPos.x);
   let lastSentY = Math.round(localPos.y);
   let lastSentZ = 0;
+  let lastSentLand = 0;
 
   const unsubPlayers = onValue(playersRef, snapshot => {
     currentPlayers = snapshot.val() || {};
   });
 
   // ==================================================
-  // CHAT
+  // CHAT (unchanged from prior version)
   // ==================================================
 
   function addWelcomeMessage() {
@@ -400,10 +411,8 @@ export function CubeClub(
 
     joystickVec.x = 0;
     joystickVec.y = 0;
-
     lookDelta.x = 0;
     lookDelta.y = 0;
-
     draggingCamera = false;
 
     if (joystickThumb) {
@@ -484,7 +493,6 @@ export function CubeClub(
     }
 
     draggingCamera = true;
-
     lastMouseX = event.clientX;
     lastMouseY = event.clientY;
 
@@ -573,22 +581,14 @@ export function CubeClub(
 
     function onTouchStart(event) {
       event.preventDefault();
-
       const touch = event.touches[0];
-
-      if (touch) {
-        updateStick(touch.clientX, touch.clientY);
-      }
+      if (touch) updateStick(touch.clientX, touch.clientY);
     }
 
     function onTouchMove(event) {
       event.preventDefault();
-
       const touch = event.touches[0];
-
-      if (touch) {
-        updateStick(touch.clientX, touch.clientY);
-      }
+      if (touch) updateStick(touch.clientX, touch.clientY);
     }
 
     joystickContainer.addEventListener(
@@ -726,7 +726,6 @@ export function CubeClub(
 
     if (!me) return;
 
-    // Camera centered on player, no boundary.
     const camX = me.x + me.size / 2 - logicalWidth / 2;
     const camY = me.y + me.size / 2 - logicalHeight / 2;
 
@@ -735,7 +734,6 @@ export function CubeClub(
     ctx2D.save();
     ctx2D.translate(-camX, -camY);
 
-    // Draw visible tiles.
     const tileStartX = Math.floor(camX / TILE_W);
     const tileEndX = Math.ceil((camX + logicalWidth) / TILE_W);
     const tileStartY = Math.floor(camY / TILE_H);
@@ -804,12 +802,8 @@ export function CubeClub(
 
     previousFrame = now;
 
-    // Sprint state (only while typing is not active).
-    if (!isTypingInChat()) {
-      isSprinting = !!keys["shift"];
-    } else {
-      isSprinting = false;
-    }
+    // Sprint state.
+    isSprinting = !isTypingInChat() && !!keys["shift"];
 
     // Camera-local input.
     let forward = 0;
@@ -830,62 +824,96 @@ export function CubeClub(
       right = joystickVec.x;
     }
 
-    // Convert to world-space movement direction.
-    let dx = 0;
-    let dy = 0;
+    // Compute world-space movement direction (unit vector).
+    let dirX = 0;
+    let dirY = 0;
 
     if (forward !== 0 || right !== 0) {
       if (currentMode === "2d") {
-        dx = right;
-        dy = -forward;
+        dirX = right;
+        dirY = -forward;
       } else {
         const yaw = world3D ? world3D.getCameraYaw() : 0;
         const sinY = Math.sin(yaw);
         const cosY = Math.cos(yaw);
 
-        dx = -sinY * forward + cosY * right;
-        dy = -cosY * forward - sinY * right;
+        dirX = -sinY * forward + cosY * right;
+        dirY = -cosY * forward - sinY * right;
+      }
+
+      const mag = Math.hypot(dirX, dirY);
+      if (mag > 0.0001) {
+        dirX /= mag;
+        dirY /= mag;
       }
     }
 
-    // Apply movement using delta time.
-    if (dx !== 0 || dy !== 0) {
-      const moveSpeed = isSprinting ? SPRINT_SPEED : WALK_SPEED;
-      const moveDist = moveSpeed * deltaTime;
+    // ---------- MOMENTUM PHYSICS ----------
 
-      const magnitude = Math.hypot(dx, dy);
+    const hasInput = forward !== 0 || right !== 0;
+    const targetSpeed = isSprinting ? SPRINT_SPEED : WALK_SPEED;
+    const targetVX = hasInput ? dirX * targetSpeed : 0;
+    const targetVY = hasInput ? dirY * targetSpeed : 0;
 
-      localPos.x += dx / magnitude * moveDist;
-      localPos.y += dy / magnitude * moveDist;
+    const accelRate = hasInput
+      ? (isSprinting ? SPRINT_ACCEL : WALK_ACCEL)
+      : (isSprinting ? SPRINT_DECEL : WALK_DECEL);
 
-      localSpeed = isSprinting ? 1.5 : 1;
+    const control = isGrounded ? 1 : AIR_CONTROL;
+
+    const dvx = targetVX - velX;
+    const dvy = targetVY - velY;
+    const dvMag = Math.hypot(dvx, dvy);
+    const maxDelta = accelRate * control * deltaTime;
+
+    if (dvMag > maxDelta && dvMag > 0.001) {
+      velX += (dvx / dvMag) * maxDelta;
+      velY += (dvy / dvMag) * maxDelta;
     } else {
-      localSpeed = 0;
+      velX = targetVX;
+      velY = targetVY;
     }
 
-    // Jump input.
-    if (
-      !isTypingInChat() &&
-      keys[" "] &&
-      isGrounded
-    ) {
+    // Integrate velocity into position.
+    localPos.x += velX * deltaTime;
+    localPos.y += velY * deltaTime;
+
+    // Speed for animation (0 = idle, 1 = walk, ~1.83 = sprint).
+    localSpeed = Math.hypot(velX, velY) / WALK_SPEED;
+
+    // ---------- JUMP PHYSICS ----------
+
+    if (!isTypingInChat() && keys[" "] && isGrounded) {
       localJumpVel = JUMP_VELOCITY;
       isGrounded = false;
+      jumpSpaceHeld = true;
     }
 
-    // Jump physics.
+    // Variable jump: release space early → cut upward velocity once.
+    if (!isGrounded && localJumpVel > 0 && jumpSpaceHeld && !keys[" "]) {
+      localJumpVel *= JUMP_CUT_FACTOR;
+      jumpSpaceHeld = false;
+    }
+
     if (!isGrounded) {
       localJumpVel -= GRAVITY * deltaTime;
       localJumpY += localJumpVel * deltaTime;
 
       if (localJumpY <= 0) {
+        const impactSpeed = Math.abs(localJumpVel);
+        landingImpact = Math.min(1, impactSpeed / 1000);
         localJumpY = 0;
         localJumpVel = 0;
         isGrounded = true;
+        jumpSpaceHeld = false;
       }
     }
 
-    // Camera look.
+    // Decay landing impact smoothly (sent to network so remote sees it).
+    landingImpact = Math.max(0, landingImpact - deltaTime * 4);
+
+    // ---------- CAMERA ----------
+
     if (world3D && currentMode === "3d") {
       world3D.updateFollowCamera({
         dx: lookDelta.x,
@@ -896,18 +924,26 @@ export function CubeClub(
     lookDelta.x = 0;
     lookDelta.y = 0;
 
-    // Firebase sync — only push when rounded position changed.
+    // ---------- FIREBASE SYNC ----------
+
     if (now - lastSync > 50) {
       lastSync = now;
 
       const rx = Math.round(localPos.x);
       const ry = Math.round(localPos.y);
       const rz = Math.round(localJumpY);
+      const rl = Math.round(landingImpact * 10) / 10;
 
-      if (rx !== lastSentX || ry !== lastSentY || rz !== lastSentZ) {
+      if (
+        rx !== lastSentX ||
+        ry !== lastSentY ||
+        rz !== lastSentZ ||
+        rl !== lastSentLand
+      ) {
         lastSentX = rx;
         lastSentY = ry;
         lastSentZ = rz;
+        lastSentLand = rl;
         set(thisPlayerRef, makeNetworkData());
       }
     }
@@ -928,8 +964,7 @@ export function CubeClub(
     let progress = 1;
 
     if (transition.active) {
-      progress =
-        (now - transition.start) / transition.duration;
+      progress = (now - transition.start) / transition.duration;
 
       if (progress >= 1) {
         progress = 1;
@@ -947,15 +982,9 @@ export function CubeClub(
         transition.targetIs3D ? 1 - progress : progress
       );
 
-      world3D.render(
-        playerName,
-        progress,
-        transition.targetIs3D
-      );
-
+      world3D.render(playerName, progress, transition.targetIs3D);
       render2D(playersToDraw, now);
     }
-
     else if (currentMode === "3d") {
       sceneMount.style.opacity = "1";
       canvas2D.style.opacity = "0";
@@ -963,7 +992,6 @@ export function CubeClub(
 
       world3D.render(playerName, 1, true);
     }
-
     else {
       sceneMount.style.opacity = "0";
       canvas2D.style.opacity = "1";
@@ -1001,20 +1029,10 @@ export function CubeClub(
     window.removeEventListener("mousemove", onMouseMove);
     window.removeEventListener("mouseup", onMouseUp);
 
-    gameScreen.removeEventListener(
-      "pointerdown",
-      onGamePointerDown
-    );
+    gameScreen.removeEventListener("pointerdown", onGamePointerDown);
+    gameScreen.removeEventListener("mousedown", onMouseDown);
 
-    gameScreen.removeEventListener(
-      "mousedown",
-      onMouseDown
-    );
-
-    document.removeEventListener(
-      "visibilitychange",
-      onVisibilityChange
-    );
+    document.removeEventListener("visibilitychange", onVisibilityChange);
 
     if (sendBtn) sendBtn.onclick = null;
     if (chatInput) chatInput.onkeydown = null;
