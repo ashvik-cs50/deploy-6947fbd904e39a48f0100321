@@ -34,7 +34,11 @@ export const BUILDINGS = [
   { name: "Arcade", x: 440, y: 2050, w: 300, h: 220, height: 180, color: 0x587da9 },
   { name: "Observatory", x: 2780, y: 2030, w: 280, h: 220, height: 210, color: 0x66969b },
   { name: "Library", x: 1050, y: 850, w: 180, h: 220, height: 130, color: 0x9d8b72 },
-  { name: "Student Center", x: 2350, y: 850, w: 180, h: 220, height: 130, color: 0x9b9b79 }
+  { name: "Student Center", x: 2350, y: 850, w: 180, h: 220, height: 130, color: 0x9b9b79 },
+  { name: "Bakery", x: 1050, y: 1600, w: 140, h: 120, height: 90, color: 0xd4a574 },
+  { name: "Flower Shop", x: 2400, y: 1600, w: 140, h: 120, height: 90, color: 0xc76c8a },
+  { name: "Ice Cream", x: 1240, y: 1050, w: 100, h: 80, height: 70, color: 0xe6b3c5 },
+  { name: "Bus Stop", x: 1200, y: 250, w: 120, h: 80, height: 60, color: 0x6d8bad }
 ];
 
 // ==================================================
@@ -504,6 +508,20 @@ function makeSkyDome(uniforms) {
 }
 
 // ==================================================
+// DETERMINISTIC RNG FOR TILE DECORATION
+// ==================================================
+
+function mulberry32(a) {
+  return function () {
+    a |= 0;
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ==================================================
 // 3D WORLD
 // ==================================================
 
@@ -511,7 +529,6 @@ export function create3DWorld(container, initialDarkMode = false) {
   const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
   const pixelRatioCap = coarsePointer ? 1.5 : 2;
   const pixelRatio = Math.min(window.devicePixelRatio || 1, pixelRatioCap);
-
   const shadowMapSize = coarsePointer ? 1024 : 2048;
 
   const scene = new THREE.Scene();
@@ -613,6 +630,57 @@ export function create3DWorld(container, initialDarkMode = false) {
     roughness: 0.95
   });
 
+  // ==================================================
+  // FREE-SPOT HELPERS
+  // ==================================================
+
+  function isOnRoad(lx, lz) {
+    return (lz > 1220 && lz < 1460) || (lx > 1680 && lx < 1920);
+  }
+
+  function isOnZoneOrBuilding(lx, lz, margin) {
+    for (const zone of ZONES) {
+      if (
+        lx > zone.x - margin && lx < zone.x + zone.w + margin &&
+        lz > zone.y - margin && lz < zone.y + zone.h + margin
+      ) return true;
+    }
+    for (const b of BUILDINGS) {
+      if (
+        lx > b.x - margin && lx < b.x + b.w + margin &&
+        lz > b.y - margin && lz < b.y + b.h + margin
+      ) return true;
+    }
+    return false;
+  }
+
+  function randomFreeSpot(rng, margin, allowZones) {
+    for (let i = 0; i < 24; i++) {
+      const x = rng() * TILE_W;
+      const z = rng() * TILE_H;
+      if (isOnRoad(x, z)) continue;
+      if (!allowZones && isOnZoneOrBuilding(x, z, margin)) continue;
+      if (allowZones && isOnZoneOrBuilding(x, z, margin)) {
+        // Only allow inside zones, not on buildings
+        let inBuilding = false;
+        for (const b of BUILDINGS) {
+          if (
+            x > b.x - margin && x < b.x + b.w + margin &&
+            z > b.y - margin && z < b.y + b.h + margin
+          ) { inBuilding = true; break; }
+        }
+        if (inBuilding) continue;
+        return { x, z };
+      }
+      return { x, z };
+    }
+    return null;
+  }
+
+  // ==================================================
+  // BUILDING LOD
+  // ==================================================
+
   function createBuildingLOD(building, ox, oz) {
     const lod = new THREE.LOD();
     const cx = ox + building.x + building.w / 2;
@@ -662,9 +730,12 @@ export function create3DWorld(container, initialDarkMode = false) {
     return lod;
   }
 
-  function createTreeLOD(x, z) {
-    const lod = new THREE.LOD();
+  // ==================================================
+  // TREE LOD
+  // ==================================================
 
+  function createTreeLOD(x, z, scale = 1) {
+    const lod = new THREE.LOD();
     const high = new THREE.Group();
 
     const trunk = new THREE.Mesh(
@@ -691,15 +762,404 @@ export function create3DWorld(container, initialDarkMode = false) {
     lod.addLevel(low, 500);
     lod.addLevel(new THREE.Group(), 3000);
 
-    lod.position.set(x, 120, z);
+    lod.position.set(x, 120 * scale, z);
+    lod.scale.setScalar(scale);
     return lod;
   }
+
+  function createBigTreeLOD(x, z) {
+    const lod = new THREE.LOD();
+
+    const high = new THREE.Group();
+
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(25, 45, 200, 10),
+      new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.9 })
+    );
+    trunk.position.y = 100;
+    trunk.castShadow = true;
+    high.add(trunk);
+
+    const leaves1 = new THREE.Mesh(
+      new THREE.SphereGeometry(140, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0x3c7a42, roughness: 0.85 })
+    );
+    leaves1.position.y = 230;
+    leaves1.castShadow = true;
+    high.add(leaves1);
+
+    const leaves2 = new THREE.Mesh(
+      new THREE.SphereGeometry(105, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0x4a8a4f, roughness: 0.85 })
+    );
+    leaves2.position.set(85, 190, 20);
+    leaves2.castShadow = true;
+    high.add(leaves2);
+
+    const leaves3 = new THREE.Mesh(
+      new THREE.SphereGeometry(105, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0x4a8a4f, roughness: 0.85 })
+    );
+    leaves3.position.set(-85, 190, -20);
+    leaves3.castShadow = true;
+    high.add(leaves3);
+
+    const med = new THREE.Mesh(
+      new THREE.SphereGeometry(200, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0x3c7a42 })
+    );
+    med.position.y = 210;
+
+    lod.addLevel(high, 0);
+    lod.addLevel(med, 1500);
+    lod.addLevel(new THREE.Group(), 4000);
+
+    lod.position.set(x, 0, z);
+    return lod;
+  }
+
+  // ==================================================
+  // INSTANCED DECORATIONS
+  // ==================================================
+
+  function addRocks(group, ox, oz, rng, count) {
+    const positions = [];
+    for (let i = 0; i < count * 3 && positions.length < count; i++) {
+      const s = randomFreeSpot(rng, 50, false);
+      if (s) positions.push(s);
+    }
+    if (positions.length === 0) return;
+
+    const geo = new THREE.IcosahedronGeometry(1, 0);
+    const mat = new THREE.MeshStandardMaterial({ color: 0x8a8a8a, roughness: 0.95 });
+    const mesh = new THREE.InstancedMesh(geo, mat, positions.length);
+    const dummy = new THREE.Object3D();
+
+    for (let i = 0; i < positions.length; i++) {
+      const p = positions[i];
+      dummy.position.set(ox + p.x, 10 + rng() * 15, oz + p.z);
+      dummy.rotation.set(rng() * 3, rng() * 3, rng() * 3);
+      const sz = 15 + rng() * 25;
+      dummy.scale.set(sz, sz * (0.7 + rng() * 0.5), sz);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+
+  function addBushes(group, ox, oz, rng, count) {
+    const positions = [];
+    for (let i = 0; i < count * 3 && positions.length < count; i++) {
+      const s = randomFreeSpot(rng, 30, false);
+      if (s) positions.push(s);
+    }
+    if (positions.length === 0) return;
+
+    const geo = new THREE.SphereGeometry(1, 6, 4);
+    const mat = new THREE.MeshStandardMaterial({ color: 0x4a8a4f, roughness: 0.9 });
+    const mesh = new THREE.InstancedMesh(geo, mat, positions.length);
+    const dummy = new THREE.Object3D();
+
+    for (let i = 0; i < positions.length; i++) {
+      const p = positions[i];
+      dummy.position.set(ox + p.x, 14, oz + p.z);
+      dummy.rotation.y = rng() * Math.PI * 2;
+      const sz = 16 + rng() * 14;
+      dummy.scale.set(sz, sz * 0.75, sz);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+
+  function addFlowers(group, ox, oz, rng, count, color) {
+    const positions = [];
+    for (let i = 0; i < count * 3 && positions.length < count; i++) {
+      const s = randomFreeSpot(rng, 20, true);
+      if (s) positions.push(s);
+    }
+    if (positions.length === 0) return;
+
+    const geo = new THREE.SphereGeometry(0.6, 5, 3);
+    const mat = new THREE.MeshStandardMaterial({
+      color,
+      emissive: color,
+      emissiveIntensity: 0.15,
+      roughness: 0.8
+    });
+    const mesh = new THREE.InstancedMesh(geo, mat, positions.length);
+    const dummy = new THREE.Object3D();
+
+    for (let i = 0; i < positions.length; i++) {
+      const p = positions[i];
+      dummy.position.set(ox + p.x, 6 + rng() * 2, oz + p.z);
+      dummy.scale.setScalar(4 + rng() * 2);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    group.add(mesh);
+  }
+
+  function addLamps(group, ox, oz, rng, count) {
+    const geo = new THREE.CylinderGeometry(2, 3, 90, 6);
+    const mat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.6 });
+    const mesh = new THREE.InstancedMesh(geo, mat, count);
+    const dummy = new THREE.Object3D();
+
+    // Head
+    const headGeo = new THREE.SphereGeometry(8, 8, 6);
+    const headMat = new THREE.MeshStandardMaterial({
+      color: 0xfff2b0,
+      emissive: 0xfff2b0,
+      emissiveIntensity: 0.6
+    });
+    const heads = new THREE.InstancedMesh(headGeo, headMat, count);
+
+    // Place along roads
+    let idx = 0;
+    for (let i = 0; i < count; i++) {
+      let x, z;
+      if (i < count / 2) {
+        // Along horizontal road
+        x = 200 + rng() * (TILE_W - 400);
+        z = rng() < 0.5 ? 1250 : 1430;
+      } else {
+        // Along vertical road
+        x = rng() < 0.5 ? 1710 : 1890;
+        z = 200 + rng() * (TILE_H - 400);
+      }
+
+      dummy.position.set(ox + x, 45, oz + z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(idx, dummy.matrix);
+
+      dummy.position.set(ox + x, 92, oz + z);
+      dummy.updateMatrix();
+      heads.setMatrixAt(idx, dummy.matrix);
+
+      idx++;
+    }
+
+    mesh.instanceMatrix.needsUpdate = true;
+    heads.instanceMatrix.needsUpdate = true;
+    mesh.castShadow = true;
+    group.add(mesh);
+    group.add(heads);
+  }
+
+  function addBenches(group, ox, oz, rng, count) {
+    const seatGeo = new THREE.BoxGeometry(60, 8, 22);
+    const seatMat = new THREE.MeshStandardMaterial({ color: 0x8a6a4a, roughness: 0.8 });
+    const seats = new THREE.InstancedMesh(seatGeo, seatMat, count);
+
+    const legGeo = new THREE.BoxGeometry(6, 20, 20);
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x4a4a4a, roughness: 0.7 });
+    const legs = new THREE.InstancedMesh(legGeo, legMat, count * 2);
+
+    const dummy = new THREE.Object3D();
+
+    let placed = 0;
+    for (let i = 0; i < count * 4 && placed < count; i++) {
+      const s = randomFreeSpot(rng, 30, true);
+      if (!s) continue;
+
+      const rot = rng() * Math.PI * 2;
+      const cosR = Math.cos(rot);
+      const sinR = Math.sin(rot);
+
+      dummy.position.set(ox + s.x, 20, oz + s.z);
+      dummy.rotation.set(0, rot, 0);
+      dummy.updateMatrix();
+      seats.setMatrixAt(placed, dummy.matrix);
+
+      // Two legs
+      dummy.position.set(ox + s.x - cosR * 20, 10, oz + s.z - sinR * 20);
+      dummy.updateMatrix();
+      legs.setMatrixAt(placed * 2, dummy.matrix);
+
+      dummy.position.set(ox + s.x + cosR * 20, 10, oz + s.z + sinR * 20);
+      dummy.updateMatrix();
+      legs.setMatrixAt(placed * 2 + 1, dummy.matrix);
+
+      placed++;
+    }
+
+    seats.count = placed;
+    legs.count = placed * 2;
+    seats.instanceMatrix.needsUpdate = true;
+    legs.instanceMatrix.needsUpdate = true;
+    seats.castShadow = true;
+    group.add(seats);
+    group.add(legs);
+  }
+
+  function addCrates(group, ox, oz, rng, count) {
+    const geo = new THREE.BoxGeometry(1, 1, 1);
+    const mat = new THREE.MeshStandardMaterial({ color: 0xa67c52, roughness: 0.85 });
+    const mesh = new THREE.InstancedMesh(geo, mat, count);
+    const dummy = new THREE.Object3D();
+
+    let placed = 0;
+    for (let i = 0; i < count * 4 && placed < count; i++) {
+      const s = randomFreeSpot(rng, 15, false);
+      if (!s) continue;
+      const sz = 20 + rng() * 10;
+      dummy.position.set(ox + s.x, sz / 2, oz + s.z);
+      dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+      dummy.scale.set(sz, sz, sz);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(placed, dummy.matrix);
+      placed++;
+    }
+
+    mesh.count = placed;
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+
+  function addSmallTrees(group, ox, oz, rng, count) {
+    const geo = new THREE.ConeGeometry(20, 60, 6);
+    const mat = new THREE.MeshStandardMaterial({ color: 0x4a8a5f, roughness: 0.9 });
+    const mesh = new THREE.InstancedMesh(geo, mat, count);
+    const dummy = new THREE.Object3D();
+
+    let placed = 0;
+    for (let i = 0; i < count * 3 && placed < count; i++) {
+      const s = randomFreeSpot(rng, 60, false);
+      if (!s) continue;
+      const sz = 0.8 + rng() * 0.6;
+      dummy.position.set(ox + s.x, 30 * sz, oz + s.z);
+      dummy.rotation.y = rng() * Math.PI * 2;
+      dummy.scale.setScalar(sz);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(placed, dummy.matrix);
+      placed++;
+    }
+
+    mesh.count = placed;
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.castShadow = true;
+    group.add(mesh);
+  }
+
+  // ==================================================
+  // LANDMARKS (tile 0,0 only)
+  // ==================================================
+
+  function addFountain(group, ox, oz) {
+    const plaza = ZONES[0];
+    const cx = ox + plaza.x + plaza.w / 2;
+    const cz = oz + plaza.y + plaza.h / 2;
+
+    const basin = new THREE.Mesh(
+      new THREE.TorusGeometry(90, 22, 12, 24),
+      new THREE.MeshStandardMaterial({ color: 0xc0c0c0, roughness: 0.5 })
+    );
+    basin.rotation.x = -Math.PI / 2;
+    basin.position.set(cx, 20, cz);
+    basin.castShadow = true;
+    basin.receiveShadow = true;
+    group.add(basin);
+
+    const water = new THREE.Mesh(
+      new THREE.CircleGeometry(72, 24),
+      new THREE.MeshStandardMaterial({
+        color: 0x4a9cc9,
+        transparent: true,
+        opacity: 0.75,
+        roughness: 0.15,
+        metalness: 0.4
+      })
+    );
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(cx, 26, cz);
+    group.add(water);
+
+    const column = new THREE.Mesh(
+      new THREE.CylinderGeometry(16, 22, 90, 12),
+      new THREE.MeshStandardMaterial({ color: 0xdcdcdc, roughness: 0.55 })
+    );
+    column.position.set(cx, 65, cz);
+    column.castShadow = true;
+    group.add(column);
+
+    const spout = new THREE.Mesh(
+      new THREE.SphereGeometry(18, 12, 8),
+      new THREE.MeshStandardMaterial({ color: 0xdcdcdc, roughness: 0.55 })
+    );
+    spout.position.set(cx, 115, cz);
+    spout.castShadow = true;
+    group.add(spout);
+  }
+
+  function addStatue(group, ox, oz) {
+    // Slightly off-center in Central Plaza
+    const x = ox + 1600;
+    const z = oz + 1300;
+
+    const pedestal = new THREE.Mesh(
+      new THREE.BoxGeometry(80, 40, 80),
+      new THREE.MeshStandardMaterial({ color: 0x777777, roughness: 0.7 })
+    );
+    pedestal.position.set(x, 20, z);
+    pedestal.castShadow = true;
+    pedestal.receiveShadow = true;
+    group.add(pedestal);
+
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(60, 20, 60),
+      new THREE.MeshStandardMaterial({ color: 0x999999, roughness: 0.6 })
+    );
+    base.position.set(x, 50, z);
+    base.castShadow = true;
+    group.add(base);
+
+    // Abstract figure — a tall monolith
+    const figure = new THREE.Mesh(
+      new THREE.BoxGeometry(28, 130, 28),
+      new THREE.MeshStandardMaterial({ color: 0xbbbbbb, roughness: 0.5 })
+    );
+    figure.position.set(x, 125, z);
+    figure.castShadow = true;
+    group.add(figure);
+
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(16, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.45 })
+    );
+    head.position.set(x, 210, z);
+    head.castShadow = true;
+    group.add(head);
+  }
+
+  function addGiantTree(group, ox, oz) {
+    const x = ox + 640;
+    const z = oz + 720;
+    group.add(createBigTreeLOD(x, z));
+  }
+
+  // ==================================================
+  // TILE CONTENT
+  // ==================================================
 
   function createTileContent(tileX, tileY) {
     const group = new THREE.Group();
     const ox = tileX * TILE_W;
     const oz = tileY * TILE_H;
+    const rng = mulberry32(
+      ((tileX * 73856093) ^ (tileY * 19349663) ^ 0x9E3779B9) | 0
+    );
 
+    // Roads
     const road1 = new THREE.Mesh(
       new THREE.BoxGeometry(TILE_W, 2, 180),
       roadMaterial
@@ -716,6 +1176,7 @@ export function create3DWorld(container, initialDarkMode = false) {
     road2.receiveShadow = true;
     group.add(road2);
 
+    // Zones
     for (const zone of ZONES) {
       const pad = new THREE.Mesh(
         new THREE.BoxGeometry(zone.w, 5, zone.h),
@@ -738,14 +1199,34 @@ export function create3DWorld(container, initialDarkMode = false) {
       group.add(label);
     }
 
+    // Buildings
     for (const building of BUILDINGS) {
       group.add(createBuildingLOD(building, ox, oz));
     }
 
-    for (let i = 0; i < 20; i++) {
-      const tx = ox + 160 + (i % 5) * 145;
-      const tz = oz + 160 + Math.floor(i / 5) * 135;
-      group.add(createTreeLOD(tx, tz));
+    // Trees — a few LOD big ones
+    for (let i = 0; i < 4; i++) {
+      const spot = randomFreeSpot(rng, 100, false);
+      if (spot) {
+        group.add(createTreeLOD(ox + spot.x, oz + spot.z, 0.9 + rng() * 0.6));
+      }
+    }
+
+    // Instanced decoration
+    addRocks(group, ox, oz, rng, 40);
+    addBushes(group, ox, oz, rng, 50);
+    addFlowers(group, ox, oz, rng, 50, 0xff79a8);
+    addFlowers(group, ox, oz, rng, 50, 0xffe066);
+    addLamps(group, ox, oz, rng, 8);
+    addBenches(group, ox, oz, rng, 6);
+    addCrates(group, ox, oz, rng, 8);
+    addSmallTrees(group, ox, oz, rng, 6);
+
+    // Landmarks on tile (0, 0)
+    if (tileX === 0 && tileY === 0) {
+      addFountain(group, ox, oz);
+      addStatue(group, ox, oz);
+      addGiantTree(group, ox, oz);
     }
 
     return group;
@@ -785,6 +1266,10 @@ export function create3DWorld(container, initialDarkMode = false) {
       }
     }
   }
+
+  // ==================================================
+  // PLAYER CREATION
+  // ==================================================
 
   const contactShadowTexture = makeContactShadowTexture();
 
@@ -947,11 +1432,17 @@ export function create3DWorld(container, initialDarkMode = false) {
       lastJumpHeight: 0,
       landingImpact: 0,
       lastSeenLand: 0,
-      idleOffset: Math.random() * Math.PI * 2
+      idleOffset: Math.random() * Math.PI * 2,
+      emote: null,
+      emoteStartTime: 0
     };
 
     return group;
   }
+
+  // ==================================================
+  // PLAYER SYNC
+  // ==================================================
 
   let cameraShake = 0;
 
@@ -1004,6 +1495,13 @@ export function create3DWorld(container, initialDarkMode = false) {
       }
       state.landingImpact = land;
 
+      // Emote sync
+      const incomingEmote = player.emote || null;
+      if (incomingEmote !== state.emote) {
+        state.emote = incomingEmote;
+        state.emoteStartTime = performance.now();
+      }
+
       const nextColor = player.color || "#6ea8ff";
       const nextSkin = player.skin || "solid";
 
@@ -1029,70 +1527,185 @@ export function create3DWorld(container, initialDarkMode = false) {
     }
   }
 
+  // ==================================================
+  // EMOTE POSE ANIMATIONS
+  // ==================================================
+
+  function applyEmotePose(state, object, now) {
+    const t = (now - state.emoteStartTime) / 1000;
+    const emote = state.emote;
+
+    const armL = state.armPivots[0];
+    const armR = state.armPivots[1];
+    const legL = state.legPivots[0];
+    const legR = state.legPivots[1];
+    const torso = state.torso;
+    const headPivot = state.headPivot;
+
+    // Reset
+    armL.rotation.set(0, 0, 0);
+    armR.rotation.set(0, 0, 0);
+    legL.rotation.set(0, 0, 0);
+    legR.rotation.set(0, 0, 0);
+    torso.rotation.set(0, 0, 0);
+    torso.position.y = 48;
+    torso.scale.set(1, 1, 1);
+    headPivot.rotation.set(0, 0, 0);
+    object.position.y = 0;
+
+    switch (emote) {
+      case "wave": {
+        armR.rotation.x = -2.3;
+        armR.rotation.z = Math.sin(t * 12) * 0.5;
+        headPivot.rotation.z = 0.12;
+        break;
+      }
+      case "dance": {
+        const beat = t * 8;
+        torso.rotation.z = Math.sin(beat) * 0.15;
+        torso.position.y = 48 + Math.abs(Math.sin(beat)) * 5;
+        armL.rotation.x = -1.3 + Math.sin(beat) * 0.6;
+        armL.rotation.z = 0.4;
+        armR.rotation.x = -1.3 + Math.sin(beat + Math.PI) * 0.6;
+        armR.rotation.z = -0.4;
+        legL.rotation.x = Math.sin(beat) * 0.25;
+        legR.rotation.x = Math.sin(beat + Math.PI) * 0.25;
+        headPivot.rotation.x = Math.sin(beat * 2) * 0.12;
+        break;
+      }
+      case "sit": {
+        // Torso on ground, legs extended forward, arms resting.
+        legL.rotation.x = -Math.PI / 2;
+        legR.rotation.x = -Math.PI / 2;
+        legL.rotation.z = -0.15;
+        legR.rotation.z = 0.15;
+        torso.position.y = 48;
+        armL.rotation.x = -0.25;
+        armR.rotation.x = -0.25;
+        object.position.y = -27;
+        break;
+      }
+      case "clap": {
+        const beat = Math.sin(t * 14);
+        armL.rotation.x = -1.7;
+        armR.rotation.x = -1.7;
+        armL.rotation.z = -0.25 + beat * 0.25;
+        armR.rotation.z = 0.25 - beat * 0.25;
+        headPivot.rotation.x = -0.1;
+        break;
+      }
+      case "laugh": {
+        const shake = Math.sin(t * 16);
+        headPivot.rotation.x = -0.5 + shake * 0.1;
+        torso.rotation.x = -0.2 + shake * 0.08;
+        torso.position.y = 48 + Math.abs(shake) * 4;
+        armL.rotation.x = -0.9;
+        armL.rotation.z = 0.5;
+        armR.rotation.x = -0.9;
+        armR.rotation.z = -0.5;
+        break;
+      }
+      case "point": {
+        armR.rotation.x = -1.5;
+        armR.rotation.z = 0;
+        torso.rotation.x = 0.08;
+        headPivot.rotation.x = 0.05;
+        break;
+      }
+      case "cheer": {
+        const bounce = Math.abs(Math.sin(t * 5));
+        armL.rotation.x = -2.6;
+        armR.rotation.x = -2.6;
+        armL.rotation.z = 0.35;
+        armR.rotation.z = -0.35;
+        torso.position.y = 48 + bounce * 6;
+        headPivot.rotation.x = -0.15;
+        object.position.y = bounce * 4;
+        break;
+      }
+      case "bow": {
+        const phase = Math.min(1, t / 0.6);
+        torso.rotation.x = phase * 1.1;
+        headPivot.rotation.x = phase * 0.3;
+        break;
+      }
+    }
+  }
+
+  // ==================================================
+  // AVATAR ANIMATIONS
+  // ==================================================
+
   function updateAvatarAnimations(now, deltaTime) {
     const dt = Math.min(deltaTime, 0.05);
     const time = now / 1000;
 
     for (const object of playerObjects.values()) {
       const state = object.userData;
-      const inAir = state.jumpHeight > 3;
 
-      state.jumpRising = state.jumpHeight > state.lastJumpHeight;
-      state.lastJumpHeight = state.jumpHeight;
+      if (state.emote) {
+        applyEmotePose(state, object, now);
+      } else {
+        const inAir = state.jumpHeight > 3;
 
-      state.jumpFactor = THREE.MathUtils.damp(state.jumpFactor, inAir ? 1 : 0, 14, dt);
-      const jf = state.jumpFactor;
+        state.jumpRising = state.jumpHeight > state.lastJumpHeight;
+        state.lastJumpHeight = state.jumpHeight;
 
-      const targetWalk = state.speed > 0.08 && !inAir
-        ? THREE.MathUtils.clamp(state.speed, 0, 1.83)
-        : 0;
+        state.jumpFactor = THREE.MathUtils.damp(state.jumpFactor, inAir ? 1 : 0, 14, dt);
+        const jf = state.jumpFactor;
 
-      state.walkAmount = THREE.MathUtils.damp(state.walkAmount, targetWalk, 10, dt);
+        const targetWalk = state.speed > 0.08 && !inAir
+          ? THREE.MathUtils.clamp(state.speed, 0, 1.83)
+          : 0;
 
-      const idle = Math.sin(time * 2.1 + state.idleOffset);
+        state.walkAmount = THREE.MathUtils.damp(state.walkAmount, targetWalk, 10, dt);
 
-      if (state.walkAmount > 0.03) {
-        state.gait += dt * (9 + state.speed * 7);
+        const idle = Math.sin(time * 2.1 + state.idleOffset);
+
+        if (state.walkAmount > 0.03) {
+          state.gait += dt * (9 + state.speed * 7);
+        }
+
+        const swing = Math.sin(state.gait) * 0.75 * state.walkAmount;
+        const oppositeSwing = Math.sin(state.gait + Math.PI) * 0.75 * state.walkAmount;
+
+        const isSprinting = state.speed > 1.1;
+        const sprintBoost = isSprinting ? 1.15 : 1;
+
+        const jumpArmRot = -0.75;
+        const jumpLegRot = state.jumpRising ? 0.7 : 0.5;
+
+        state.armPivots[0].rotation.x = swing * sprintBoost * (1 - jf) + jumpArmRot * jf;
+        state.armPivots[1].rotation.x = oppositeSwing * sprintBoost * (1 - jf) + jumpArmRot * jf;
+        state.legPivots[0].rotation.x = oppositeSwing * (1 - jf) + jumpLegRot * jf;
+        state.legPivots[1].rotation.x = swing * (1 - jf) + jumpLegRot * jf;
+
+        const walkLean = -0.09 * state.walkAmount;
+        const sprintLean = isSprinting ? -0.18 : 0;
+        const landingSquash = state.landingImpact;
+
+        const squashY = 1 - landingSquash * 0.25;
+        const squashXZ = 1 + landingSquash * 0.15;
+
+        state.torso.rotation.x = (walkLean + sprintLean) * (1 - jf) - landingSquash * 0.3;
+        state.torso.scale.y = (1 + idle * 0.012) * squashY;
+        state.torso.scale.x = squashXZ;
+        state.torso.scale.z = squashXZ;
+        state.torso.position.y = 48 + idle * 1.1 - landingSquash * 6;
+
+        state.headPivot.rotation.x = Math.sin(time * 1.3 + state.idleOffset) * 0.025;
+        state.headPivot.rotation.z = Math.sin(time * 0.8 + state.idleOffset) * 0.035;
+
+        const walkBob =
+          Math.abs(Math.sin(state.gait * 2)) *
+          5 *
+          state.walkAmount *
+          (1 - jf);
+
+        object.position.y = walkBob + state.jumpHeight;
       }
 
-      const swing = Math.sin(state.gait) * 0.75 * state.walkAmount;
-      const oppositeSwing = Math.sin(state.gait + Math.PI) * 0.75 * state.walkAmount;
-
-      const isSprinting = state.speed > 1.1;
-      const sprintBoost = isSprinting ? 1.15 : 1;
-
-      const jumpArmRot = -0.75;
-      const jumpLegRot = state.jumpRising ? 0.7 : 0.5;
-
-      state.armPivots[0].rotation.x = swing * sprintBoost * (1 - jf) + jumpArmRot * jf;
-      state.armPivots[1].rotation.x = oppositeSwing * sprintBoost * (1 - jf) + jumpArmRot * jf;
-      state.legPivots[0].rotation.x = oppositeSwing * (1 - jf) + jumpLegRot * jf;
-      state.legPivots[1].rotation.x = swing * (1 - jf) + jumpLegRot * jf;
-
-      const walkLean = -0.09 * state.walkAmount;
-      const sprintLean = isSprinting ? -0.18 : 0;
-      const landingSquash = state.landingImpact;
-
-      const squashY = 1 - landingSquash * 0.25;
-      const squashXZ = 1 + landingSquash * 0.15;
-
-      state.torso.rotation.x = (walkLean + sprintLean) * (1 - jf) - landingSquash * 0.3;
-      state.torso.scale.y = (1 + idle * 0.012) * squashY;
-      state.torso.scale.x = squashXZ;
-      state.torso.scale.z = squashXZ;
-      state.torso.position.y = 48 + idle * 1.1 - landingSquash * 6;
-
-      state.headPivot.rotation.x = Math.sin(time * 1.3 + state.idleOffset) * 0.025;
-      state.headPivot.rotation.z = Math.sin(time * 0.8 + state.idleOffset) * 0.035;
-
-      const walkBob =
-        Math.abs(Math.sin(state.gait * 2)) *
-        5 *
-        state.walkAmount *
-        (1 - jf);
-
-      object.position.y = walkBob + state.jumpHeight;
-
+      // Contact shadow — always keeps up with the object's height.
       state.shadow.position.y = -object.position.y + 0.5;
       const heightRatio = Math.min(1, state.jumpHeight / 250);
       const shadowScale = 1 - heightRatio * 0.55;
@@ -1100,6 +1713,10 @@ export function create3DWorld(container, initialDarkMode = false) {
       state.shadowMat.opacity = 0.6 * (1 - heightRatio * 0.6);
     }
   }
+
+  // ==================================================
+  // CHAT BUBBLES
+  // ==================================================
 
   function showChatBubble(name, message, color = "#ffffff", duration = 5000) {
     if (!name || !message) return;
@@ -1150,6 +1767,10 @@ export function create3DWorld(container, initialDarkMode = false) {
     }
   }
 
+  // ==================================================
+  // CAMERA
+  // ==================================================
+
   const followCamera = {
     yaw: 0,
     pitch: 0.48,
@@ -1184,7 +1805,7 @@ export function create3DWorld(container, initialDarkMode = false) {
     followCamera.firstPitch = 0;
   }
 
-  function getCameraPose(name, mode3D, now) {
+  function getCameraPose(name, mode3D) {
     const player = playerObjects.get(name);
 
     if (!player) {
@@ -1202,9 +1823,10 @@ export function create3DWorld(container, initialDarkMode = false) {
         const yaw = followCamera.yaw;
         const fp = followCamera.firstPitch;
 
+        // Sit lowers object.position.y, which naturally lowers eye pos.
         const eyePos = new THREE.Vector3(center.x, center.y + 84, center.z);
 
-        if (state.walkAmount > 0.1) {
+        if (state.walkAmount > 0.1 && !state.emote) {
           const bob = Math.sin(state.gait * 2) * 2.2 * state.walkAmount;
           eyePos.y += bob;
         }
@@ -1249,6 +1871,10 @@ export function create3DWorld(container, initialDarkMode = false) {
     };
   }
 
+  // ==================================================
+  // THEME
+  // ==================================================
+
   function setTheme(dark) {
     if (dark) {
       skyUniforms.topColor.value.set(0x0a1220);
@@ -1274,6 +1900,10 @@ export function create3DWorld(container, initialDarkMode = false) {
     sunlight.intensity = dark ? 1.8 : 3.0;
   }
 
+  // ==================================================
+  // RENDER
+  // ==================================================
+
   let previousRenderTime = performance.now();
   let baseTarget = new THREE.Vector3(0, 0, 0);
   let targetInitialized = false;
@@ -1288,7 +1918,7 @@ export function create3DWorld(container, initialDarkMode = false) {
       localPlayer.visible = !(targetIs3D && followCamera.mode === "first");
     }
 
-    const pose = getCameraPose(selfName, targetIs3D, now);
+    const pose = getCameraPose(selfName, targetIs3D);
     const isFirstPerson = targetIs3D && followCamera.mode === "first";
     const inTransition = transitionProgress < 1;
 
@@ -1320,7 +1950,7 @@ export function create3DWorld(container, initialDarkMode = false) {
 
     const localState = localPlayer ? localPlayer.userData : null;
     let targetFov = isFirstPerson ? 70 : 65;
-    if (localState && localState.speed > 1.1) targetFov += 5;
+    if (localState && localState.speed > 1.1 && !localState.emote) targetFov += 5;
 
     camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 6, deltaTime);
     camera.updateProjectionMatrix();
@@ -1346,6 +1976,10 @@ export function create3DWorld(container, initialDarkMode = false) {
     renderer.render(scene, camera);
   }
 
+  // ==================================================
+  // RESIZE
+  // ==================================================
+
   function resize() {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
@@ -1353,6 +1987,10 @@ export function create3DWorld(container, initialDarkMode = false) {
   }
 
   window.addEventListener("resize", resize);
+
+  // ==================================================
+  // DISPOSAL
+  // ==================================================
 
   function disposeObject(object) {
     object.traverse(child => {
@@ -1396,6 +2034,10 @@ export function create3DWorld(container, initialDarkMode = false) {
     renderer.dispose();
     renderer.domElement.remove();
   }
+
+  // ==================================================
+  // PUBLIC API
+  // ==================================================
 
   return {
     domElement: renderer.domElement,

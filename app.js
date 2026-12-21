@@ -13,9 +13,9 @@ import {
   create3DWorld,
   drawWorld2D,
   drawMinimap2D
-} from "./world3d.js?v=2";
+} from "./world3d.js?v=4";
 
-import { drawCubeSkin } from "./skins.js?v=2";
+import { drawCubeSkin } from "./skins.js?v=4";
 
 // ==================================================
 // MOVEMENT CONSTANTS
@@ -32,6 +32,33 @@ const AIR_CONTROL = 0.35;
 const JUMP_VELOCITY = 900;
 const GRAVITY = 2800;
 const JUMP_CUT_FACTOR = 0.5;
+
+// ==================================================
+// EMOTE DEFINITIONS
+// ==================================================
+
+const EMOTES = [
+  { id: "wave",  label: "Wave",  icon: "👋" },
+  { id: "dance", label: "Dance", icon: "💃" },
+  { id: "sit",   label: "Sit",   icon: "🪑" },
+  { id: "clap",  label: "Clap",  icon: "👏" },
+  { id: "laugh", label: "Laugh", icon: "😂" },
+  { id: "point", label: "Point", icon: "👉" },
+  { id: "cheer", label: "Cheer", icon: "🙌" },
+  { id: "bow",   label: "Bow",   icon: "🙇" },
+];
+
+// duration: null means loops until cancelled
+const EMOTE_DATA = {
+  wave:  { duration: 1800 },
+  dance: { duration: null },
+  sit:   { duration: null },
+  clap:  { duration: 2200 },
+  laugh: { duration: 2400 },
+  point: { duration: 1500 },
+  cheer: { duration: 1800 },
+  bow:   { duration: 1600 },
+};
 
 // ==================================================
 // GLOBAL STATE
@@ -160,12 +187,21 @@ export function CubeClub(
   const joystickContainer = document.getElementById("joystick-container");
   const joystickThumb = document.getElementById("joystick-thumb");
   const jumpBtn = document.getElementById("jumpBtn");
+  const emoteBtn = document.getElementById("emoteBtn");
+
+  // ==================================================
+  // THREE.JS WORLD
+  // ==================================================
 
   world3D = create3DWorld(sceneMount, currentDarkMode);
 
   if (initialCameraMode === "first") {
     world3D.setCameraMode("first");
   }
+
+  // ==================================================
+  // FIREBASE
+  // ==================================================
 
   const playersRef = ref(database, "players");
   const chatRef = ref(database, "chat");
@@ -188,6 +224,15 @@ export function CubeClub(
   let isSprinting = false;
   let landingImpact = 0;
 
+  // Emote state
+  let localEmote = null;
+  let localEmoteStart = 0;
+
+  // Emote wheel state
+  let emoteWheelOpen = false;
+  let emoteWheelEl = null;
+  let emoteWheelBackdrop = null;
+
   const makeLocalData = () => ({
     color: cubeColor,
     size: cubeSize,
@@ -196,7 +241,8 @@ export function CubeClub(
     y: localPos.y,
     z: localJumpY,
     spd: localSpeed,
-    land: landingImpact
+    land: landingImpact,
+    emote: localEmote
   });
 
   const makeNetworkData = () => ({
@@ -207,7 +253,8 @@ export function CubeClub(
     y: Math.round(localPos.y),
     z: Math.round(localJumpY),
     spd: Math.round(localSpeed * 100) / 100,
-    land: Math.round(landingImpact * 10) / 10
+    land: Math.round(landingImpact * 10) / 10,
+    emote: localEmote || ""
   });
 
   set(thisPlayerRef, makeNetworkData());
@@ -217,10 +264,115 @@ export function CubeClub(
   let lastSentY = Math.round(localPos.y);
   let lastSentZ = 0;
   let lastSentLand = 0;
+  let lastSentEmote = "";
 
   const unsubPlayers = onValue(playersRef, snapshot => {
     currentPlayers = snapshot.val() || {};
   });
+
+  // ==================================================
+  // EMOTE WHEEL
+  // ==================================================
+
+  function buildEmoteWheel() {
+    if (emoteWheelEl) return;
+
+    emoteWheelEl = document.createElement("div");
+    emoteWheelEl.id = "emote-wheel";
+
+    const backdrop = document.createElement("div");
+    backdrop.id = "emote-wheel-backdrop";
+
+    const dial = document.createElement("div");
+    dial.id = "emote-wheel-dial";
+
+    const center = document.createElement("div");
+    center.id = "emote-wheel-center";
+    center.textContent = "Emotes";
+    dial.appendChild(center);
+
+    emoteWheelBackdrop = backdrop;
+
+    backdrop.addEventListener("click", () => {
+      closeEmoteWheel();
+    });
+
+    EMOTES.forEach((emote, i) => {
+      const angleDeg = -90 + i * (360 / EMOTES.length);
+      const angleRad = angleDeg * Math.PI / 180;
+
+      const cx = 50 + Math.cos(angleRad) * 42;
+      const cy = 50 + Math.sin(angleRad) * 42;
+
+      const slot = document.createElement("button");
+      slot.type = "button";
+      slot.className = "emote-slot";
+      slot.style.left = cx + "%";
+      slot.style.top = cy + "%";
+      slot.dataset.emote = emote.id;
+
+      const icon = document.createElement("div");
+      icon.className = "emote-icon";
+      icon.textContent = emote.icon;
+
+      const label = document.createElement("div");
+      label.className = "emote-label";
+      label.textContent = emote.label;
+
+      slot.appendChild(icon);
+      slot.appendChild(label);
+
+      slot.addEventListener("click", (e) => {
+        e.stopPropagation();
+        playEmote(emote.id);
+      });
+
+      dial.appendChild(slot);
+    });
+
+    emoteWheelEl.appendChild(backdrop);
+    emoteWheelEl.appendChild(dial);
+    document.body.appendChild(emoteWheelEl);
+  }
+
+  function openEmoteWheel() {
+    buildEmoteWheel();
+    emoteWheelEl.classList.add("open");
+    emoteWheelOpen = true;
+    // Reset stick so it doesn't stay tilted
+    joystickVec.x = 0;
+    joystickVec.y = 0;
+    if (joystickThumb) joystickThumb.style.transform = "translate(0px, 0px)";
+  }
+
+  function closeEmoteWheel() {
+    if (!emoteWheelEl) return;
+    emoteWheelEl.classList.remove("open");
+    emoteWheelOpen = false;
+  }
+
+  function playEmote(emoteId) {
+    const data = EMOTE_DATA[emoteId];
+    if (!data) return;
+
+    // Toggle off looping emotes if already playing the same one.
+    if (data.duration === null && localEmote === emoteId) {
+      localEmote = null;
+      localEmoteStart = 0;
+    } else {
+      localEmote = emoteId;
+      localEmoteStart = performance.now();
+    }
+
+    // Force a network sync on the next tick.
+    const re = localEmote || "";
+    if (re !== lastSentEmote) {
+      lastSentEmote = re;
+      set(thisPlayerRef, makeNetworkData());
+    }
+
+    closeEmoteWheel();
+  }
 
   // ==================================================
   // CHAT
@@ -300,8 +452,16 @@ export function CubeClub(
     lastSeenChatKeys = currentKeys;
   });
 
-  function openChat() { if (chatInput) chatInput.focus(); }
-  function closeChat() { if (!chatInput) return; chatInput.blur(); window.focus(); }
+  function openChat() {
+    if (emoteWheelOpen) closeEmoteWheel();
+    if (chatInput) chatInput.focus();
+  }
+
+  function closeChat() {
+    if (!chatInput) return;
+    chatInput.blur();
+    window.focus();
+  }
 
   function sendMessage() {
     if (!chatInput) return;
@@ -329,6 +489,10 @@ export function CubeClub(
       if (event.key === "Escape") { event.preventDefault(); closeChat(); }
     };
   }
+
+  // ==================================================
+  // INPUT STATE
+  // ==================================================
 
   const keys = Object.create(null);
   const joystickVec = { x: 0, y: 0 };
@@ -361,6 +525,56 @@ export function CubeClub(
     if (event.defaultPrevented) return;
 
     const key = event.key.toLowerCase();
+
+    // While the emote wheel is open, handle its own keys and block the rest.
+    if (emoteWheelOpen) {
+      if (key === "escape" || key === "e") {
+        event.preventDefault();
+        closeEmoteWheel();
+        return;
+      }
+      if (/^[1-9]$/.test(key)) {
+        const idx = parseInt(key, 10) - 1;
+        if (EMOTES[idx]) {
+          event.preventDefault();
+          playEmote(EMOTES[idx].id);
+        }
+        return;
+      }
+      event.preventDefault();
+      return;
+    }
+
+    // Open emote wheel with E.
+    if (key === "e" && !isTypingInChat()) {
+      const target = event.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target?.isContentEditable
+      ) return;
+
+      event.preventDefault();
+      openEmoteWheel();
+      return;
+    }
+
+    // Quick emote hotkeys 1–8 (work even without opening the wheel).
+    if (/^[1-9]$/.test(key) && !isTypingInChat()) {
+      const target = event.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target?.isContentEditable
+      ) return;
+
+      const idx = parseInt(key, 10) - 1;
+      if (EMOTES[idx]) {
+        event.preventDefault();
+        playEmote(EMOTES[idx].id);
+        return;
+      }
+    }
 
     if (key === "enter" && !isTypingInChat()) {
       const target = event.target;
@@ -396,6 +610,7 @@ export function CubeClub(
 
   function onMouseDown(event) {
     if (event.button !== 0) return;
+    if (emoteWheelOpen) return;
     if (currentMode !== "3d") return;
     if (!sceneMount.contains(event.target)) return;
 
@@ -425,6 +640,7 @@ export function CubeClub(
   }
 
   function onTouchStart(event) {
+    if (emoteWheelOpen) return;
     if (currentMode !== "3d") return;
     if (isTypingInChat()) return;
 
@@ -471,7 +687,10 @@ export function CubeClub(
   }
 
   function onVisibilityChange() {
-    if (document.hidden) clearInputs();
+    if (document.hidden) {
+      clearInputs();
+      if (emoteWheelOpen) closeEmoteWheel();
+    }
   }
 
   function onGamePointerDown(event) {
@@ -494,6 +713,24 @@ export function CubeClub(
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", clearInputs);
   document.addEventListener("visibilitychange", onVisibilityChange);
+
+  // Emote HUD button
+  let cleanupEmoteBtn = null;
+  if (emoteBtn) {
+    const toggleWheel = (e) => {
+      e.preventDefault();
+      if (emoteWheelOpen) closeEmoteWheel();
+      else openEmoteWheel();
+    };
+    emoteBtn.addEventListener("click", toggleWheel);
+    cleanupEmoteBtn = () => {
+      emoteBtn.removeEventListener("click", toggleWheel);
+    };
+  }
+
+  // ==================================================
+  // JOYSTICK
+  // ==================================================
 
   let cleanupJoystick = null;
 
@@ -527,6 +764,7 @@ export function CubeClub(
     }
 
     function onTouchStart(event) {
+      if (emoteWheelOpen) return;
       event.preventDefault();
       for (const touch of event.changedTouches) {
         if (joystickTouchId === null) {
@@ -538,6 +776,7 @@ export function CubeClub(
     }
 
     function onTouchMove(event) {
+      if (emoteWheelOpen) return;
       event.preventDefault();
       if (joystickTouchId === null) return;
       for (const touch of event.changedTouches) {
@@ -572,10 +811,15 @@ export function CubeClub(
     };
   }
 
+  // ==================================================
+  // JUMP BUTTON
+  // ==================================================
+
   let cleanupJumpBtn = null;
 
   if (jumpBtn) {
     const pressJump = event => {
+      if (emoteWheelOpen) return;
       event.preventDefault();
       jumpButtonDown = true;
     };
@@ -600,6 +844,10 @@ export function CubeClub(
     };
   }
 
+  // ==================================================
+  // RESIZE
+  // ==================================================
+
   function resize2D() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     logicalWidth = window.innerWidth;
@@ -616,6 +864,10 @@ export function CubeClub(
 
   resize2D();
   window.addEventListener("resize", resize2D);
+
+  // ==================================================
+  // 2D SPEECH BUBBLES
+  // ==================================================
 
   function drawSpeechBubble(ctx, x, y, message, color) {
     ctx.save();
@@ -683,6 +935,10 @@ export function CubeClub(
     ctx.restore();
   }
 
+  // ==================================================
+  // 2D RENDERING
+  // ==================================================
+
   function render2D(playersToDraw, now) {
     const me = playersToDraw[playerName];
     if (!me) return;
@@ -739,6 +995,10 @@ export function CubeClub(
     drawMinimap2D(ctx2D, playersToDraw, playerName, logicalWidth, logicalHeight);
   }
 
+  // ==================================================
+  // GAME LOOP
+  // ==================================================
+
   let lastSync = 0;
   let previousFrame = performance.now();
 
@@ -746,12 +1006,12 @@ export function CubeClub(
     const deltaTime = Math.min((now - previousFrame) / 1000, 0.05);
     previousFrame = now;
 
-    isSprinting = !isTypingInChat() && !!keys["shift"];
+    isSprinting = !isTypingInChat() && !emoteWheelOpen && !!keys["shift"];
 
     let forward = 0;
     let right = 0;
 
-    if (!isTypingInChat()) {
+    if (!isTypingInChat() && !emoteWheelOpen) {
       if (keys.arrowup || keys.w) forward += 1;
       if (keys.arrowdown || keys.s) forward -= 1;
       if (keys.arrowright || keys.d) right += 1;
@@ -813,7 +1073,22 @@ export function CubeClub(
     const jumpJustPressed = jumpInput && !prevJumpInput;
     prevJumpInput = jumpInput;
 
-    if (!isTypingInChat() && jumpJustPressed && isGrounded) {
+    // Movement or jump cancels the active emote.
+    if (localEmote && (hasInput || (jumpJustPressed && isGrounded))) {
+      localEmote = null;
+      localEmoteStart = 0;
+    }
+
+    // One-shot emote expires automatically.
+    if (localEmote) {
+      const meta = EMOTE_DATA[localEmote];
+      if (meta && meta.duration !== null && now - localEmoteStart > meta.duration) {
+        localEmote = null;
+        localEmoteStart = 0;
+      }
+    }
+
+    if (!isTypingInChat() && !emoteWheelOpen && jumpJustPressed && isGrounded) {
       localJumpVel = JUMP_VELOCITY;
       isGrounded = false;
       jumpHeld = true;
@@ -840,7 +1115,7 @@ export function CubeClub(
 
     landingImpact = Math.max(0, landingImpact - deltaTime * 4);
 
-    if (world3D && currentMode === "3d") {
+    if (world3D && currentMode === "3d" && !emoteWheelOpen) {
       world3D.updateFollowCamera({
         dx: lookDelta.x,
         dy: lookDelta.y
@@ -856,12 +1131,18 @@ export function CubeClub(
       const ry = Math.round(localPos.y);
       const rz = Math.round(localJumpY);
       const rl = Math.round(landingImpact * 10) / 10;
+      const re = localEmote || "";
 
-      if (rx !== lastSentX || ry !== lastSentY || rz !== lastSentZ || rl !== lastSentLand) {
+      if (
+        rx !== lastSentX || ry !== lastSentY ||
+        rz !== lastSentZ || rl !== lastSentLand ||
+        re !== lastSentEmote
+      ) {
         lastSentX = rx;
         lastSentY = ry;
         lastSentZ = rz;
         lastSentLand = rl;
+        lastSentEmote = re;
         set(thisPlayerRef, makeNetworkData());
       }
     }
@@ -905,6 +1186,10 @@ export function CubeClub(
 
   activeLoopId = requestAnimationFrame(loop);
 
+  // ==================================================
+  // CLEANUP
+  // ==================================================
+
   cleanupHandlers = () => {
     if (activeLoopId) {
       cancelAnimationFrame(activeLoopId);
@@ -916,6 +1201,7 @@ export function CubeClub(
 
     if (cleanupJoystick) cleanupJoystick();
     if (cleanupJumpBtn) cleanupJumpBtn();
+    if (cleanupEmoteBtn) cleanupEmoteBtn();
 
     window.removeEventListener("resize", resize2D);
     window.removeEventListener("keydown", onKeyDown);
@@ -935,6 +1221,20 @@ export function CubeClub(
 
     if (sendBtn) sendBtn.onclick = null;
     if (chatInput) chatInput.onkeydown = null;
+
+    // Close & remove wheel
+    if (emoteWheelEl && emoteWheelEl.parentNode) {
+      emoteWheelEl.parentNode.removeChild(emoteWheelEl);
+    }
+    emoteWheelEl = null;
+    emoteWheelBackdrop = null;
+    emoteWheelOpen = false;
+
+    // Clear local emote so it doesn't persist for the next session.
+    if (localEmote) {
+      localEmote = null;
+      localEmoteStart = 0;
+    }
 
     clearInputs();
     chatBubbles.clear();
