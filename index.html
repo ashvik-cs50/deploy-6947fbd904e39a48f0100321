@@ -315,8 +315,6 @@ button.active-mode {
   flex: 1;
 }
 
-/* ---------- Game screen ---------- */
-
 #game-screen {
   position: fixed;
   inset: 0;
@@ -369,8 +367,6 @@ button.active-mode {
   display: none;
   z-index: 11;
 }
-
-/* ---------- Chat ---------- */
 
 #chat-container {
   width: 292px;
@@ -443,8 +439,6 @@ button.active-mode {
   flex-shrink: 0;
 }
 
-/* ---------- Top-right HUD ---------- */
-
 .hud-top-right {
   position: fixed;
   top: calc(12px + var(--safe-top));
@@ -475,8 +469,6 @@ button.active-mode {
 #toggleChatBtn {
   display: none;
 }
-
-/* ---------- Joystick ---------- */
 
 #joystick-container {
   display: none;
@@ -512,8 +504,6 @@ button.active-mode {
   top: 29px;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
 }
-
-/* ---------- Jump button (touch only) ---------- */
 
 #jump-container {
   display: none;
@@ -556,22 +546,17 @@ body.dark-mode #jumpBtn:active {
   background: rgba(60, 64, 82, 0.98);
 }
 
-/* ---------- Touch-device overrides ---------- */
-
 @media (pointer: coarse) {
   #joystick-container { display: block; }
   #jump-container { display: block; }
   #chat-container { display: none; }
   #toggleChatBtn { display: block; }
 
-  /* Slightly larger HUD buttons on touch. */
   .hud-top-right button {
     padding: 10px 14px;
     font-size: 14px;
   }
 }
-
-/* ---------- Small screens ---------- */
 
 @media (max-width: 480px) {
   #chat-container {
@@ -710,7 +695,6 @@ body.dark-mode #jumpBtn:active {
       show("setup-screen");
     });
 
-    // Block pinch-zoom and double-tap zoom on iOS.
     document.addEventListener("gesturestart", e => e.preventDefault());
     document.addEventListener("gesturechange", e => e.preventDefault());
     let lastTap = 0;
@@ -726,8 +710,8 @@ body.dark-mode #jumpBtn:active {
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js";
 import { getDatabase } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-database.js";
-import { CubeClub, setThemeMode, setViewMode, setCameraMode } from "./app.js";
-import { SKINS, drawCubeSkin } from "./skins.js";
+import { CubeClub, setThemeMode, setViewMode, setCameraMode } from "./app.js?v=2";
+import { SKINS, drawCubeSkin } from "./skins.js?v=2";
 
 try {
   const firebaseConfig = {

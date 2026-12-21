@@ -56,7 +56,6 @@ export function drawWorld2D(ctx, darkMode = false, tileX = 0, tileY = 0) {
     ctx.fillStyle = darkMode
       ? darkenColor(zone.color)
       : lightenColor(zone.color);
-
     ctx.fillRect(ox + zone.x, oy + zone.y, zone.w, zone.h);
 
     ctx.strokeStyle = darkMode ? "#667581" : "#ffffff";
@@ -102,17 +101,10 @@ function darkenColor(hex) {
 // MINIMAP
 // ==================================================
 
-export function drawMinimap2D(
-  ctx,
-  players,
-  playerName,
-  canvasWidth,
-  canvasHeight
-) {
+export function drawMinimap2D(ctx, players, playerName, canvasWidth, canvasHeight) {
   const width = 170;
   const height = 128;
   const margin = 20;
-
   const x = canvasWidth - width - margin;
   const y = margin;
 
@@ -124,12 +116,10 @@ export function drawMinimap2D(
   const scaleY = height / viewSizeY;
 
   ctx.save();
-
   ctx.fillStyle = "rgba(15,25,35,0.82)";
   ctx.beginPath();
   ctx.roundRect(x, y, width, height, 12);
   ctx.fill();
-
   ctx.strokeStyle = "rgba(255,255,255,0.3)";
   ctx.stroke();
 
@@ -186,7 +176,6 @@ export function drawMinimap2D(
     for (const [name, player] of Object.entries(players)) {
       const px = player.x - viewX;
       const py = player.y - viewY;
-
       if (px < -50 || px > viewSizeX + 50) continue;
       if (py < -50 || py > viewSizeY + 50) continue;
 
@@ -219,7 +208,6 @@ function makeTextSprite(text, options = {}) {
   canvas.height = 128;
 
   const ctx = canvas.getContext("2d");
-
   ctx.font = `bold ${options.fontSize || 38}px Arial`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -253,7 +241,6 @@ function makeBubbleTexture(message, color = "#ffffff") {
   canvas.height = 256;
 
   const ctx = canvas.getContext("2d");
-
   const fontSize = 25;
   const lineHeight = 34;
   const padding = 24;
@@ -267,7 +254,6 @@ function makeBubbleTexture(message, color = "#ffffff") {
 
   for (const word of words) {
     const test = line ? `${line} ${word}` : word;
-
     if (ctx.measureText(test).width > maxWidth && line) {
       lines.push(line);
       line = word;
@@ -275,7 +261,6 @@ function makeBubbleTexture(message, color = "#ffffff") {
       line = test;
     }
   }
-
   if (line) lines.push(line);
 
   const contentWidth = Math.min(
@@ -285,7 +270,6 @@ function makeBubbleTexture(message, color = "#ffffff") {
 
   const bubbleWidth = contentWidth + padding * 2;
   const bubbleHeight = lines.length * lineHeight + padding * 2;
-
   const left = (canvas.width - bubbleWidth) / 2;
   const top = 12;
 
@@ -320,7 +304,6 @@ function makeBubbleTexture(message, color = "#ffffff") {
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-
   return texture;
 }
 
@@ -334,7 +317,6 @@ function makeShirtTexture(color, skin = "solid") {
   canvas.height = 256;
 
   const ctx = canvas.getContext("2d");
-
   const base = color || "#6ea8ff";
 
   ctx.fillStyle = base;
@@ -345,15 +327,11 @@ function makeShirtTexture(color, skin = "solid") {
   if (skin === "outline") {
     ctx.fillStyle = "rgba(255,255,255,0.95)";
     ctx.fillRect(35, 35, 186, 186);
-
     ctx.strokeStyle = base;
     ctx.lineWidth = 13;
     ctx.strokeRect(48, 48, 160, 160);
-  }
-
-  else if (skin === "stripes") {
+  } else if (skin === "stripes") {
     ctx.fillStyle = "rgba(255,255,255,0.35)";
-
     for (let x = -256; x < 512; x += 70) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
@@ -363,26 +341,17 @@ function makeShirtTexture(color, skin = "solid") {
       ctx.closePath();
       ctx.fill();
     }
-  }
-
-  else if (skin === "checker") {
+  } else if (skin === "checker") {
     const cell = 64;
-
     ctx.fillStyle = "rgba(0,0,0,0.24)";
-
     for (let y = 0; y < 256; y += cell) {
       for (let x = 0; x < 256; x += cell) {
-        if (((x / cell) + (y / cell)) % 2 === 0) {
-          ctx.fillRect(x, y, cell, cell);
-        }
+        if (((x / cell) + (y / cell)) % 2 === 0) ctx.fillRect(x, y, cell, cell);
       }
     }
-  }
-
-  else if (skin === "target") {
+  } else if (skin === "target") {
     ctx.strokeStyle = "rgba(255,255,255,0.9)";
     ctx.lineWidth = 12;
-
     ctx.beginPath();
     ctx.arc(128, 128, 80, 0, Math.PI * 2);
     ctx.stroke();
@@ -391,18 +360,14 @@ function makeShirtTexture(color, skin = "solid") {
     ctx.beginPath();
     ctx.arc(128, 128, 35, 0, Math.PI * 2);
     ctx.fill();
-  }
-
-  else if (skin === "face") {
+  } else if (skin === "face") {
     ctx.fillStyle = "#ffffff";
-
     ctx.beginPath();
     ctx.arc(88, 100, 12, 0, Math.PI * 2);
     ctx.arc(168, 100, 12, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = "#18202b";
-
     ctx.beginPath();
     ctx.arc(88, 100, 6, 0, Math.PI * 2);
     ctx.arc(168, 100, 6, 0, Math.PI * 2);
@@ -411,7 +376,6 @@ function makeShirtTexture(color, skin = "solid") {
     ctx.strokeStyle = "#18202b";
     ctx.lineWidth = 11;
     ctx.lineCap = "round";
-
     ctx.beginPath();
     ctx.arc(128, 120, 58, 0.15 * Math.PI, 0.85 * Math.PI);
     ctx.stroke();
@@ -426,7 +390,6 @@ function makeShirtTexture(color, skin = "solid") {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
-
   return texture;
 }
 
@@ -441,12 +404,9 @@ function makeGrassTexture() {
   canvas.height = size;
 
   const ctx = canvas.getContext("2d");
-
-  // Base grass.
   ctx.fillStyle = "#5a8a4a";
   ctx.fillRect(0, 0, size, size);
 
-  // Scattered grass strokes for texture.
   for (let i = 0; i < 3500; i++) {
     const x = Math.random() * size;
     const y = Math.random() * size;
@@ -470,7 +430,6 @@ function makeGrassTexture() {
   texture.repeat.set(80, 80);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
-
   return texture;
 }
 
@@ -481,7 +440,6 @@ function makeContactShadowTexture() {
   canvas.height = size;
 
   const ctx = canvas.getContext("2d");
-
   const gradient = ctx.createRadialGradient(
     size / 2, size / 2, 0,
     size / 2, size / 2, size / 2
@@ -500,62 +458,119 @@ function makeContactShadowTexture() {
 }
 
 // ==================================================
+// SKY DOME
+// ==================================================
+
+function makeSkyDome(uniforms) {
+  const geo = new THREE.SphereGeometry(8000, 32, 16);
+
+  const mat = new THREE.ShaderMaterial({
+    uniforms,
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    vertexShader: `
+      varying vec3 vLocalPosition;
+      void main() {
+        vLocalPosition = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 topColor;
+      uniform vec3 horizonColor;
+      uniform vec3 bottomColor;
+      varying vec3 vLocalPosition;
+
+      void main() {
+        float h = normalize(vLocalPosition).y;
+
+        vec3 col;
+        if (h > 0.0) {
+          col = mix(horizonColor, topColor, smoothstep(0.0, 0.7, h));
+        } else {
+          col = mix(horizonColor, bottomColor, smoothstep(0.0, 0.5, -h));
+        }
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `
+  });
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -1;
+  return mesh;
+}
+
+// ==================================================
 // 3D WORLD
 // ==================================================
 
 export function create3DWorld(container, initialDarkMode = false) {
+  const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
+  const pixelRatioCap = coarsePointer ? 1.5 : 2;
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, pixelRatioCap);
+
+  const shadowMapSize = coarsePointer ? 1024 : 2048;
+
   const scene = new THREE.Scene();
-
-  scene.background = new THREE.Color(
-    initialDarkMode ? 0x0c1620 : 0x9ec9df
-  );
-
-  scene.fog = new THREE.Fog(
-    initialDarkMode ? 0x0c1620 : 0x9ec9df,
-    1800,
-    6500
-  );
 
   const camera = new THREE.PerspectiveCamera(
     65,
     window.innerWidth / window.innerHeight,
     0.1,
-    10000
+    12000
   );
 
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
-    alpha: false
+    alpha: false,
+    powerPreference: "high-performance"
   });
 
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+  renderer.setPixelRatio(pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+
   container.replaceChildren(renderer.domElement);
 
-  // ---- LIGHTING (realistic) ----
+  const skyUniforms = {
+    topColor: { value: new THREE.Color(initialDarkMode ? 0x0a1220 : 0x3a8ddb) },
+    horizonColor: { value: new THREE.Color(initialDarkMode ? 0x1a2a3f : 0xb8dce8) },
+    bottomColor: { value: new THREE.Color(initialDarkMode ? 0x2a3a4f : 0xd8e6e8) }
+  };
 
-  // Sky blue from above, grass green from below.
-  const ambient = new THREE.HemisphereLight(
-    0xa5d8ff,
-    darkModeColor(initialDarkMode, 0x6b7a5a, 0x1a2028),
-    initialDarkMode ? 1.4 : 1.7
+  const skyDome = makeSkyDome(skyUniforms);
+  scene.add(skyDome);
+
+  scene.background = skyUniforms.horizonColor.value.clone();
+  scene.fog = new THREE.Fog(
+    skyUniforms.horizonColor.value.clone(),
+    1800,
+    6500
   );
 
+  const ambient = new THREE.HemisphereLight(
+    0xa5d8ff,
+    initialDarkMode ? 0x1a2028 : 0x6b7a5a,
+    initialDarkMode ? 1.4 : 2.0
+  );
   scene.add(ambient);
 
-  // Warm sunlight.
   const sunlight = new THREE.DirectionalLight(
     initialDarkMode ? 0xc4d0ff : 0xfff4e0,
-    initialDarkMode ? 1.4 : 2.4
+    initialDarkMode ? 1.8 : 3.0
   );
 
   sunlight.position.set(-900, 1600, 1200);
   sunlight.castShadow = true;
-  sunlight.shadow.mapSize.set(2048, 2048);
+  sunlight.shadow.mapSize.set(shadowMapSize, shadowMapSize);
   sunlight.shadow.camera.left = -1500;
   sunlight.shadow.camera.right = 1500;
   sunlight.shadow.camera.top = 1500;
@@ -576,10 +591,7 @@ export function create3DWorld(container, initialDarkMode = false) {
   const tileGroups = new Map();
   const CHUNK_RANGE = 1;
 
-  // ---- GROUND (huge, with grass texture, doesn't follow camera) ----
-
   const GROUND_SIZE = 20000;
-
   const grassTexture = makeGrassTexture();
 
   const ground = new THREE.Mesh(
@@ -601,13 +613,8 @@ export function create3DWorld(container, initialDarkMode = false) {
     roughness: 0.95
   });
 
-  // ==================================================
-  // TILE CONTENT
-  // ==================================================
-
   function createBuildingLOD(building, ox, oz) {
     const lod = new THREE.LOD();
-
     const cx = ox + building.x + building.w / 2;
     const cz = oz + building.y + building.h / 2;
     const cy = building.height / 2;
@@ -652,7 +659,6 @@ export function create3DWorld(container, initialDarkMode = false) {
     lod.addLevel(low, 3000);
 
     lod.position.set(cx, cy, cz);
-
     return lod;
   }
 
@@ -686,7 +692,6 @@ export function create3DWorld(container, initialDarkMode = false) {
     lod.addLevel(new THREE.Group(), 3000);
 
     lod.position.set(x, 120, z);
-
     return lod;
   }
 
@@ -720,12 +725,7 @@ export function create3DWorld(container, initialDarkMode = false) {
         })
       );
 
-      pad.position.set(
-        ox + zone.x + zone.w / 2,
-        1,
-        oz + zone.y + zone.h / 2
-      );
-
+      pad.position.set(ox + zone.x + zone.w / 2, 1, oz + zone.y + zone.h / 2);
       pad.receiveShadow = true;
       group.add(pad);
 
@@ -734,12 +734,7 @@ export function create3DWorld(container, initialDarkMode = false) {
         fontSize: 36
       });
 
-      label.position.set(
-        ox + zone.x + zone.w / 2,
-        95,
-        oz + zone.y + 70
-      );
-
+      label.position.set(ox + zone.x + zone.w / 2, 95, oz + zone.y + 70);
       group.add(label);
     }
 
@@ -759,7 +754,6 @@ export function create3DWorld(container, initialDarkMode = false) {
   function updateVisibleTiles(camX, camZ) {
     const centerTileX = Math.floor(camX / TILE_W);
     const centerTileZ = Math.floor(camZ / TILE_H);
-
     const needed = new Set();
 
     for (
@@ -792,10 +786,6 @@ export function create3DWorld(container, initialDarkMode = false) {
     }
   }
 
-  // ==================================================
-  // AVATAR CREATION (with contact shadow)
-  // ==================================================
-
   const contactShadowTexture = makeContactShadowTexture();
 
   function createPlayer(name, player) {
@@ -805,24 +795,16 @@ export function create3DWorld(container, initialDarkMode = false) {
     const skin = player.skin || "solid";
 
     const shirtTexture = makeShirtTexture(color, skin);
-
     const shirtMaterial = new THREE.MeshStandardMaterial({
       map: shirtTexture,
       roughness: 0.8
     });
-
     const shirtSideMaterial = new THREE.MeshStandardMaterial({
       color,
       roughness: 0.8
     });
-
-    const darkMaterial = new THREE.MeshStandardMaterial({
-      color: 0x26313b
-    });
-
-    const skinMaterial = new THREE.MeshStandardMaterial({
-      color: 0xf0c7a4
-    });
+    const darkMaterial = new THREE.MeshStandardMaterial({ color: 0x26313b });
+    const skinMaterial = new THREE.MeshStandardMaterial({ color: 0xf0c7a4 });
 
     const torso = new THREE.Group();
     torso.position.y = 48;
@@ -831,15 +813,10 @@ export function create3DWorld(container, initialDarkMode = false) {
     const body = new THREE.Mesh(
       new THREE.BoxGeometry(32, 42, 20),
       [
-        shirtSideMaterial,
-        shirtSideMaterial,
-        shirtSideMaterial,
-        shirtSideMaterial,
-        shirtMaterial,
-        shirtMaterial
+        shirtSideMaterial, shirtSideMaterial, shirtSideMaterial,
+        shirtSideMaterial, shirtMaterial, shirtMaterial
       ]
     );
-
     body.castShadow = true;
     torso.add(body);
 
@@ -847,7 +824,6 @@ export function create3DWorld(container, initialDarkMode = false) {
       new THREE.CylinderGeometry(5, 6, 9, 10),
       skinMaterial
     );
-
     neck.position.y = 25;
     torso.add(neck);
 
@@ -859,43 +835,25 @@ export function create3DWorld(container, initialDarkMode = false) {
       new THREE.SphereGeometry(15, 16, 12),
       skinMaterial
     );
-
     head.position.y = 6;
     head.castShadow = true;
     headPivot.add(head);
 
     const hair = new THREE.Mesh(
-      new THREE.SphereGeometry(
-        15.5,
-        16,
-        8,
-        0,
-        Math.PI * 2,
-        0,
-        Math.PI / 2
-      ),
+      new THREE.SphereGeometry(15.5, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2),
       new THREE.MeshStandardMaterial({ color: 0x49382e })
     );
-
     hair.position.y = 11;
     headPivot.add(hair);
 
-    const eyeMaterial = new THREE.MeshStandardMaterial({
-      color: 0x202020
-    });
-
+    const eyeMaterial = new THREE.MeshStandardMaterial({ color: 0x202020 });
     for (const side of [-1, 1]) {
-      const eye = new THREE.Mesh(
-        new THREE.SphereGeometry(1.6, 8, 8),
-        eyeMaterial
-      );
-
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(1.6, 8, 8), eyeMaterial);
       eye.position.set(side * 5, 7, 14.2);
       headPivot.add(eye);
     }
 
     const armPivots = [];
-
     for (const side of [-1, 1]) {
       const pivot = new THREE.Group();
       pivot.position.set(side * 21, 16, 0);
@@ -905,7 +863,6 @@ export function create3DWorld(container, initialDarkMode = false) {
         new THREE.BoxGeometry(10, 34, 11),
         shirtSideMaterial
       );
-
       arm.position.y = -17;
       arm.castShadow = true;
       pivot.add(arm);
@@ -914,7 +871,6 @@ export function create3DWorld(container, initialDarkMode = false) {
         new THREE.SphereGeometry(5.5, 10, 8),
         skinMaterial
       );
-
       hand.position.y = -35;
       pivot.add(hand);
 
@@ -922,7 +878,6 @@ export function create3DWorld(container, initialDarkMode = false) {
     }
 
     const legPivots = [];
-
     for (const side of [-1, 1]) {
       const pivot = new THREE.Group();
       pivot.position.set(side * 9, 29, 0);
@@ -932,7 +887,6 @@ export function create3DWorld(container, initialDarkMode = false) {
         new THREE.BoxGeometry(12, 29, 14),
         darkMaterial
       );
-
       leg.position.y = -14.5;
       leg.castShadow = true;
       pivot.add(leg);
@@ -941,14 +895,12 @@ export function create3DWorld(container, initialDarkMode = false) {
         new THREE.BoxGeometry(14, 7, 22),
         new THREE.MeshStandardMaterial({ color: 0x20242b })
       );
-
       shoe.position.set(0, -27, 4);
       pivot.add(shoe);
 
       legPivots.push(pivot);
     }
 
-    // Contact shadow — soft blob under the character, stays on ground.
     const shadowMat = new THREE.MeshBasicMaterial({
       map: contactShadowTexture,
       transparent: true,
@@ -960,7 +912,6 @@ export function create3DWorld(container, initialDarkMode = false) {
       new THREE.PlaneGeometry(64, 64),
       shadowMat
     );
-
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.5;
     shadow.renderOrder = 1;
@@ -1002,10 +953,6 @@ export function create3DWorld(container, initialDarkMode = false) {
     return group;
   }
 
-  // ==================================================
-  // PLAYER SYNC
-  // ==================================================
-
   let cameraShake = 0;
 
   function syncPlayers(players, selfName, deltaTime = 0.016) {
@@ -1015,7 +962,6 @@ export function create3DWorld(container, initialDarkMode = false) {
       if (!player) continue;
 
       let object = playerObjects.get(name);
-
       if (!object) {
         object = createPlayer(name, player);
         playerObjects.set(name, object);
@@ -1023,7 +969,6 @@ export function create3DWorld(container, initialDarkMode = false) {
       }
 
       const state = object.userData;
-
       const targetX = player.x + (player.size || 40) / 2;
       const targetZ = player.y + (player.size || 40) / 2;
 
@@ -1045,56 +990,29 @@ export function create3DWorld(container, initialDarkMode = false) {
         object.position.z = targetZ;
         state.jumpHeight = player.z || 0;
       } else {
-        object.position.x = THREE.MathUtils.damp(
-          object.position.x,
-          targetX,
-          14,
-          dt
-        );
-
-        object.position.z = THREE.MathUtils.damp(
-          object.position.z,
-          targetZ,
-          14,
-          dt
-        );
-
-        state.jumpHeight = THREE.MathUtils.damp(
-          state.jumpHeight,
-          player.z || 0,
-          14,
-          dt
-        );
+        object.position.x = THREE.MathUtils.damp(object.position.x, targetX, 14, dt);
+        object.position.z = THREE.MathUtils.damp(object.position.z, targetZ, 14, dt);
+        state.jumpHeight = THREE.MathUtils.damp(state.jumpHeight, player.z || 0, 14, dt);
       }
 
-      // Landing impact tracking + camera shake trigger for local player.
       const land = player.land || 0;
-
       if (name === selfName) {
         if (land > state.lastSeenLand + 0.3) {
           cameraShake = Math.max(cameraShake, land * 0.6);
         }
         state.lastSeenLand = land;
       }
-
       state.landingImpact = land;
 
       const nextColor = player.color || "#6ea8ff";
       const nextSkin = player.skin || "solid";
 
-      if (
-        nextColor !== state.currentColor ||
-        nextSkin !== state.currentSkin
-      ) {
+      if (nextColor !== state.currentColor || nextSkin !== state.currentSkin) {
         const newTexture = makeShirtTexture(nextColor, nextSkin);
-
         state.shirtMaterial.map = newTexture;
         state.shirtMaterial.needsUpdate = true;
-
         state.shirtSideMaterial.color.set(nextColor);
-
         state.shirtTexture.dispose();
-
         state.shirtTexture = newTexture;
         state.currentColor = nextColor;
         state.currentSkin = nextSkin;
@@ -1111,78 +1029,45 @@ export function create3DWorld(container, initialDarkMode = false) {
     }
   }
 
-  // ==================================================
-  // AVATAR ANIMATIONS (realistic)
-  // ==================================================
-
   function updateAvatarAnimations(now, deltaTime) {
     const dt = Math.min(deltaTime, 0.05);
     const time = now / 1000;
 
     for (const object of playerObjects.values()) {
       const state = object.userData;
-
       const inAir = state.jumpHeight > 3;
 
-      // Track vertical direction (rising vs falling).
       state.jumpRising = state.jumpHeight > state.lastJumpHeight;
       state.lastJumpHeight = state.jumpHeight;
 
-      state.jumpFactor = THREE.MathUtils.damp(
-        state.jumpFactor,
-        inAir ? 1 : 0,
-        14,
-        dt
-      );
-
+      state.jumpFactor = THREE.MathUtils.damp(state.jumpFactor, inAir ? 1 : 0, 14, dt);
       const jf = state.jumpFactor;
 
       const targetWalk = state.speed > 0.08 && !inAir
         ? THREE.MathUtils.clamp(state.speed, 0, 1.83)
         : 0;
 
-      state.walkAmount = THREE.MathUtils.damp(
-        state.walkAmount,
-        targetWalk,
-        10,
-        dt
-      );
-
-      // ---- Idle breathing ----
+      state.walkAmount = THREE.MathUtils.damp(state.walkAmount, targetWalk, 10, dt);
 
       const idle = Math.sin(time * 2.1 + state.idleOffset);
-
-      // ---- Walk gait ----
 
       if (state.walkAmount > 0.03) {
         state.gait += dt * (9 + state.speed * 7);
       }
 
       const swing = Math.sin(state.gait) * 0.75 * state.walkAmount;
-      const oppositeSwing =
-        Math.sin(state.gait + Math.PI) * 0.75 * state.walkAmount;
-
-      // ---- Sprint pose (arms pump harder, torso leans) ----
+      const oppositeSwing = Math.sin(state.gait + Math.PI) * 0.75 * state.walkAmount;
 
       const isSprinting = state.speed > 1.1;
       const sprintBoost = isSprinting ? 1.15 : 1;
 
-      // ---- Jump pose (arms up, legs tucked — more tuck while rising) ----
-
       const jumpArmRot = -0.75;
       const jumpLegRot = state.jumpRising ? 0.7 : 0.5;
 
-      // Blend walk and jump.
-      state.armPivots[0].rotation.x =
-        swing * sprintBoost * (1 - jf) + jumpArmRot * jf;
-      state.armPivots[1].rotation.x =
-        oppositeSwing * sprintBoost * (1 - jf) + jumpArmRot * jf;
-      state.legPivots[0].rotation.x =
-        oppositeSwing * (1 - jf) + jumpLegRot * jf;
-      state.legPivots[1].rotation.x =
-        swing * (1 - jf) + jumpLegRot * jf;
-
-      // ---- Torso lean (walk + sprint + landing squash) ----
+      state.armPivots[0].rotation.x = swing * sprintBoost * (1 - jf) + jumpArmRot * jf;
+      state.armPivots[1].rotation.x = oppositeSwing * sprintBoost * (1 - jf) + jumpArmRot * jf;
+      state.legPivots[0].rotation.x = oppositeSwing * (1 - jf) + jumpLegRot * jf;
+      state.legPivots[1].rotation.x = swing * (1 - jf) + jumpLegRot * jf;
 
       const walkLean = -0.09 * state.walkAmount;
       const sprintLean = isSprinting ? -0.18 : 0;
@@ -1191,26 +1076,14 @@ export function create3DWorld(container, initialDarkMode = false) {
       const squashY = 1 - landingSquash * 0.25;
       const squashXZ = 1 + landingSquash * 0.15;
 
-      state.torso.rotation.x =
-        (walkLean + sprintLean) * (1 - jf) - landingSquash * 0.3;
-
+      state.torso.rotation.x = (walkLean + sprintLean) * (1 - jf) - landingSquash * 0.3;
       state.torso.scale.y = (1 + idle * 0.012) * squashY;
       state.torso.scale.x = squashXZ;
       state.torso.scale.z = squashXZ;
-
       state.torso.position.y = 48 + idle * 1.1 - landingSquash * 6;
 
-      // ---- Head ----
-
-      state.headPivot.rotation.x = Math.sin(
-        time * 1.3 + state.idleOffset
-      ) * 0.025;
-
-      state.headPivot.rotation.z = Math.sin(
-        time * 0.8 + state.idleOffset
-      ) * 0.035;
-
-      // ---- Vertical position (bob + jump) ----
+      state.headPivot.rotation.x = Math.sin(time * 1.3 + state.idleOffset) * 0.025;
+      state.headPivot.rotation.z = Math.sin(time * 0.8 + state.idleOffset) * 0.035;
 
       const walkBob =
         Math.abs(Math.sin(state.gait * 2)) *
@@ -1220,32 +1093,22 @@ export function create3DWorld(container, initialDarkMode = false) {
 
       object.position.y = walkBob + state.jumpHeight;
 
-      // ---- Contact shadow (stays on ground, shrinks with jump height) ----
-
       state.shadow.position.y = -object.position.y + 0.5;
-
       const heightRatio = Math.min(1, state.jumpHeight / 250);
       const shadowScale = 1 - heightRatio * 0.55;
-
       state.shadow.scale.set(shadowScale, shadowScale, 1);
       state.shadowMat.opacity = 0.6 * (1 - heightRatio * 0.6);
     }
   }
 
-  // ==================================================
-  // CHAT BUBBLES
-  // ==================================================
-
   function showChatBubble(name, message, color = "#ffffff", duration = 5000) {
     if (!name || !message) return;
-
     const player = playerObjects.get(name);
     if (!player) return;
 
     removeChatBubble(name);
 
     const texture = makeBubbleTexture(message, color);
-
     const material = new THREE.SpriteMaterial({
       map: texture,
       transparent: true,
@@ -1254,13 +1117,11 @@ export function create3DWorld(container, initialDarkMode = false) {
     });
 
     const sprite = new THREE.Sprite(material);
-
     sprite.scale.set(125, 62, 1);
     sprite.position.set(0, 160, 0);
     sprite.renderOrder = 1000;
 
     player.add(sprite);
-
     bubbleObjects.set(name, {
       sprite,
       texture,
@@ -1273,36 +1134,21 @@ export function create3DWorld(container, initialDarkMode = false) {
     if (!bubble) return;
 
     const player = playerObjects.get(name);
-
-    if (player) {
-      player.remove(bubble.sprite);
-    }
+    if (player) player.remove(bubble.sprite);
 
     bubble.sprite.material.dispose();
     bubble.texture.dispose();
-
     bubbleObjects.delete(name);
   }
 
   function updateChatBubbles(now) {
     for (const [name, bubble] of bubbleObjects.entries()) {
       const remaining = bubble.expires - now;
-
-      if (remaining <= 0) {
-        removeChatBubble(name);
-        continue;
-      }
-
-      bubble.sprite.material.opacity =
-        remaining < 450 ? remaining / 450 : 1;
-
+      if (remaining <= 0) { removeChatBubble(name); continue; }
+      bubble.sprite.material.opacity = remaining < 450 ? remaining / 450 : 1;
       bubble.sprite.position.y = 160 + Math.sin(now / 180) * 3;
     }
   }
-
-  // ==================================================
-  // CAMERA
-  // ==================================================
 
   const followCamera = {
     yaw: 0,
@@ -1318,18 +1164,10 @@ export function create3DWorld(container, initialDarkMode = false) {
 
     if (followCamera.mode === "first") {
       followCamera.firstPitch -= (lookDelta.dy || 0) * 0.003;
-      followCamera.firstPitch = THREE.MathUtils.clamp(
-        followCamera.firstPitch,
-        -0.8,
-        0.8
-      );
+      followCamera.firstPitch = THREE.MathUtils.clamp(followCamera.firstPitch, -0.8, 0.8);
     } else {
       followCamera.pitch += (lookDelta.dy || 0) * 0.003;
-      followCamera.pitch = THREE.MathUtils.clamp(
-        followCamera.pitch,
-        0.12,
-        1.25
-      );
+      followCamera.pitch = THREE.MathUtils.clamp(followCamera.pitch, 0.12, 1.25);
     }
   }
 
@@ -1337,13 +1175,8 @@ export function create3DWorld(container, initialDarkMode = false) {
     followCamera.mode = mode === "first" ? "first" : "third";
   }
 
-  function getCameraMode() {
-    return followCamera.mode;
-  }
-
-  function getCameraYaw() {
-    return followCamera.yaw;
-  }
+  function getCameraMode() { return followCamera.mode; }
+  function getCameraYaw() { return followCamera.yaw; }
 
   function resetFollowCamera() {
     followCamera.yaw = 0;
@@ -1369,13 +1202,8 @@ export function create3DWorld(container, initialDarkMode = false) {
         const yaw = followCamera.yaw;
         const fp = followCamera.firstPitch;
 
-        const eyePos = new THREE.Vector3(
-          center.x,
-          center.y + 84,
-          center.z
-        );
+        const eyePos = new THREE.Vector3(center.x, center.y + 84, center.z);
 
-        // Subtle head bob while walking in first person.
         if (state.walkAmount > 0.1) {
           const bob = Math.sin(state.gait * 2) * 2.2 * state.walkAmount;
           eyePos.y += bob;
@@ -1397,7 +1225,6 @@ export function create3DWorld(container, initialDarkMode = false) {
       const distance = followCamera.distance;
       const pitch = followCamera.pitch;
       const yaw = followCamera.yaw;
-
       const horizontal = Math.cos(pitch) * distance;
 
       const offset = new THREE.Vector3(
@@ -1422,29 +1249,30 @@ export function create3DWorld(container, initialDarkMode = false) {
     };
   }
 
-  // ==================================================
-  // THEME
-  // ==================================================
-
   function setTheme(dark) {
-    scene.background.set(dark ? 0x0c1620 : 0x9ec9df);
-    scene.fog.color.set(dark ? 0x0c1620 : 0x9ec9df);
+    if (dark) {
+      skyUniforms.topColor.value.set(0x0a1220);
+      skyUniforms.horizonColor.value.set(0x1a2a3f);
+      skyUniforms.bottomColor.value.set(0x2a3a4f);
+    } else {
+      skyUniforms.topColor.value.set(0x3a8ddb);
+      skyUniforms.horizonColor.value.set(0xb8dce8);
+      skyUniforms.bottomColor.value.set(0xd8e6e8);
+    }
+
+    scene.fog.color.copy(skyUniforms.horizonColor.value);
+    scene.background.copy(skyUniforms.horizonColor.value);
 
     ground.material.color.set(dark ? 0x6a7a5a : 0xffffff);
-
     roadMaterial.color.set(dark ? 0x39434c : 0x9daeb0);
 
-    ambient.color.set(0xa5d8ff);
+    ambient.color.set(dark ? 0x8ea8d0 : 0xa5d8ff);
     ambient.groundColor.set(dark ? 0x1a2028 : 0x6b7a5a);
-    ambient.intensity = dark ? 1.4 : 1.7;
+    ambient.intensity = dark ? 1.4 : 2.0;
 
     sunlight.color.set(dark ? 0xc4d0ff : 0xfff4e0);
-    sunlight.intensity = dark ? 1.4 : 2.4;
+    sunlight.intensity = dark ? 1.8 : 3.0;
   }
-
-  // ==================================================
-  // RENDER
-  // ==================================================
 
   let previousRenderTime = performance.now();
   let baseTarget = new THREE.Vector3(0, 0, 0);
@@ -1452,12 +1280,7 @@ export function create3DWorld(container, initialDarkMode = false) {
 
   function render(selfName, transitionProgress = 1, targetIs3D = true) {
     const now = performance.now();
-
-    const deltaTime = Math.min(
-      (now - previousRenderTime) / 1000,
-      0.05
-    );
-
+    const deltaTime = Math.min((now - previousRenderTime) / 1000, 0.05);
     previousRenderTime = now;
 
     const localPlayer = playerObjects.get(selfName);
@@ -1466,7 +1289,6 @@ export function create3DWorld(container, initialDarkMode = false) {
     }
 
     const pose = getCameraPose(selfName, targetIs3D, now);
-
     const isFirstPerson = targetIs3D && followCamera.mode === "first";
     const inTransition = transitionProgress < 1;
 
@@ -1475,10 +1297,7 @@ export function create3DWorld(container, initialDarkMode = false) {
       baseTarget.copy(pose.target);
       targetInitialized = true;
     } else {
-      const posLerp = isFirstPerson
-        ? 0.15
-        : (inTransition ? 0.08 : 0.12);
-
+      const posLerp = isFirstPerson ? 0.15 : (inTransition ? 0.08 : 0.12);
       camera.position.lerp(pose.position, posLerp);
 
       if (!targetInitialized) {
@@ -1489,30 +1308,25 @@ export function create3DWorld(container, initialDarkMode = false) {
       }
     }
 
-    // Camera shake on landing (applied to a copy of the target).
     const lookTarget = baseTarget.clone();
 
     if (cameraShake > 0.01) {
       lookTarget.x += Math.sin(now * 0.09) * cameraShake * 12;
       lookTarget.y += Math.cos(now * 0.12) * cameraShake * 12;
-
       cameraShake = Math.max(0, cameraShake - deltaTime * 3);
     }
 
     camera.lookAt(lookTarget);
 
-    // FOV widens slightly while sprinting.
     const localState = localPlayer ? localPlayer.userData : null;
     let targetFov = isFirstPerson ? 70 : 65;
-
-    if (localState && localState.speed > 1.1) {
-      targetFov += 5;
-    }
+    if (localState && localState.speed > 1.1) targetFov += 5;
 
     camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 6, deltaTime);
     camera.updateProjectionMatrix();
 
-    // Sun follows camera so shadows stay sharp and localized.
+    skyDome.position.copy(camera.position);
+
     sunlight.position.set(
       camera.position.x - 900,
       1600,
@@ -1525,31 +1339,20 @@ export function create3DWorld(container, initialDarkMode = false) {
     );
     sunlight.target.updateMatrixWorld();
 
-    // Load/unload tiles around the camera.
     updateVisibleTiles(camera.position.x, camera.position.z);
-
     updateAvatarAnimations(now, deltaTime);
     updateChatBubbles(now);
 
     renderer.render(scene, camera);
   }
 
-  // ==================================================
-  // RESIZE
-  // ==================================================
-
   function resize() {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
-
     renderer.setSize(window.innerWidth, window.innerHeight);
   }
 
   window.addEventListener("resize", resize);
-
-  // ==================================================
-  // DISPOSAL
-  // ==================================================
 
   function disposeObject(object) {
     object.traverse(child => {
@@ -1594,10 +1397,6 @@ export function create3DWorld(container, initialDarkMode = false) {
     renderer.domElement.remove();
   }
 
-  // ==================================================
-  // PUBLIC API
-  // ==================================================
-
   return {
     domElement: renderer.domElement,
     setTheme,
@@ -1612,9 +1411,4 @@ export function create3DWorld(container, initialDarkMode = false) {
     render,
     dispose
   };
-}
-
-// Small helper for reading theme-safe colors in the hemisphere light.
-function darkModeColor(dark, light, darkColor) {
-  return dark ? darkColor : light;
 }

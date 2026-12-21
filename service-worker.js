@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cubeclub-cache-v1';
+const CACHE_NAME = 'cubeclub-cache-v2';
 const urlsToCache = [
   '/',
   '/index.html',
@@ -29,7 +29,6 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const req = event.request;
 
-  // Network-first for page navigations so updates propagate.
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req)
@@ -43,7 +42,6 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Cache-first for everything else.
   event.respondWith(
     caches.match(req).then(resp => resp || fetch(req))
   );
