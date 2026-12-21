@@ -3,7 +3,10 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>CubeClub</title>
 <link rel="icon" type="image/png" href="favicon.png">
 <!-- Manifest disabled during Codespaces/dev because forwarded ports redirect
@@ -33,6 +36,11 @@
   --radius-sm: 8px;
   --radius: 12px;
   --radius-lg: 18px;
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
 }
 
 body.dark-mode {
@@ -59,11 +67,23 @@ html, body {
   width: 100%;
   height: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
   background: var(--bg);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
   transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+input, textarea, button, select {
+  -webkit-user-select: auto;
+  user-select: auto;
+  font-family: inherit;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #setup-screen,
@@ -75,7 +95,10 @@ html, body {
   justify-content: center;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   padding: 24px;
+  padding-top: calc(24px + var(--safe-top));
+  padding-bottom: calc(24px + var(--safe-bottom));
   gap: 14px;
 }
 
@@ -165,6 +188,8 @@ select {
   color: var(--text);
   margin: 0;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 input[type="text"]:focus,
@@ -201,6 +226,8 @@ button {
   transition: transform 0.15s ease, background-color 0.2s ease,
     box-shadow 0.2s ease;
   box-shadow: var(--shadow-sm);
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 button:hover {
@@ -288,21 +315,29 @@ button.active-mode {
   flex: 1;
 }
 
+/* ---------- Game screen ---------- */
+
 #game-screen {
   position: fixed;
   inset: 0;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
+  touch-action: none;
 }
 
 #scene-mount,
 #canvas-2d {
   position: fixed;
   inset: 0;
-  width: 100vw;
-  height: 100vh;
   transition: opacity 0.45s ease;
+  touch-action: none;
+}
+
+#scene-mount canvas {
+  display: block;
+  touch-action: none;
 }
 
 #mode-flash {
@@ -335,12 +370,14 @@ button.active-mode {
   z-index: 11;
 }
 
+/* ---------- Chat ---------- */
+
 #chat-container {
   width: 292px;
   padding: 10px;
   position: fixed;
-  top: 12px;
-  left: 12px;
+  top: calc(12px + var(--safe-top));
+  left: calc(12px + var(--safe-left));
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -359,6 +396,7 @@ button.active-mode {
   font-size: 13.5px;
   line-height: 1.45;
   padding-right: 4px;
+  -webkit-overflow-scrolling: touch;
 }
 
 #messages::-webkit-scrollbar {
@@ -405,10 +443,12 @@ button.active-mode {
   flex-shrink: 0;
 }
 
+/* ---------- Top-right HUD ---------- */
+
 .hud-top-right {
   position: fixed;
-  top: 12px;
-  right: 12px;
+  top: calc(12px + var(--safe-top));
+  right: calc(12px + var(--safe-right));
   display: flex;
   gap: 8px;
   z-index: 10;
@@ -436,11 +476,13 @@ button.active-mode {
   display: none;
 }
 
+/* ---------- Joystick ---------- */
+
 #joystick-container {
   display: none;
   position: fixed;
-  bottom: 24px;
-  left: 24px;
+  bottom: calc(24px + var(--safe-bottom));
+  left: calc(24px + var(--safe-left));
   width: 110px;
   height: 110px;
   touch-action: none;
@@ -471,10 +513,84 @@ button.active-mode {
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
 }
 
+/* ---------- Jump button (touch only) ---------- */
+
+#jump-container {
+  display: none;
+  position: fixed;
+  bottom: calc(24px + var(--safe-bottom));
+  right: calc(24px + var(--safe-right));
+  z-index: 10;
+  touch-action: none;
+}
+
+#jumpBtn {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  padding: 0;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  background: rgba(255, 255, 255, 0.85);
+  color: #141824;
+  border: 2px solid rgba(0, 0, 0, 0.15);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  touch-action: none;
+  transition: transform 0.08s ease, background-color 0.08s ease;
+}
+
+#jumpBtn:active {
+  transform: scale(0.93);
+  background: #ffffff;
+}
+
+body.dark-mode #jumpBtn {
+  background: rgba(40, 44, 58, 0.92);
+  color: #e8ebf2;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+body.dark-mode #jumpBtn:active {
+  background: rgba(60, 64, 82, 0.98);
+}
+
+/* ---------- Touch-device overrides ---------- */
+
 @media (pointer: coarse) {
   #joystick-container { display: block; }
+  #jump-container { display: block; }
   #chat-container { display: none; }
   #toggleChatBtn { display: block; }
+
+  /* Slightly larger HUD buttons on touch. */
+  .hud-top-right button {
+    padding: 10px 14px;
+    font-size: 14px;
+  }
+}
+
+/* ---------- Small screens ---------- */
+
+@media (max-width: 480px) {
+  #chat-container {
+    width: calc(100vw - 24px - var(--safe-left) - var(--safe-right));
+    max-width: 340px;
+  }
+
+  #messages {
+    height: 140px;
+  }
+
+  .hud-top-right {
+    gap: 6px;
+  }
+
+  .hud-top-right button {
+    padding: 8px 10px;
+    font-size: 13px;
+  }
 }
 </style>
 </head>
@@ -546,6 +662,9 @@ button.active-mode {
     <div id="joystick-base"></div>
     <div id="joystick-thumb"></div>
   </div>
+  <div id="jump-container">
+    <button id="jumpBtn" type="button" aria-label="Jump">JUMP</button>
+  </div>
 </div>
 
 <script>
@@ -590,6 +709,16 @@ button.active-mode {
       localStorage.removeItem("cubeclub_name");
       show("setup-screen");
     });
+
+    // Block pinch-zoom and double-tap zoom on iOS.
+    document.addEventListener("gesturestart", e => e.preventDefault());
+    document.addEventListener("gesturechange", e => e.preventDefault());
+    let lastTap = 0;
+    document.addEventListener("touchend", e => {
+      const now = Date.now();
+      if (now - lastTap < 300) e.preventDefault();
+      lastTap = now;
+    }, { passive: false });
   });
 })();
 </script>
