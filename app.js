@@ -96,6 +96,11 @@ export function setViewMode(nextMode, overlayEl) {
   const normalized = nextMode === "2d" ? "2d" : "3d";
   if (normalized === currentMode) return;
 
+  // Release the mouse cursor when leaving 3D.
+  if (document.pointerLockElement && document.exitPointerLock) {
+    document.exitPointerLock();
+  }
+
   currentMode = normalized;
 
   transition = {
@@ -336,10 +341,10 @@ export function CubeClub(
   }
 
   function openEmoteWheel() {
+    exitPointerLock();
     buildEmoteWheel();
     emoteWheelEl.classList.add("open");
     emoteWheelOpen = true;
-    // Reset stick so it doesn't stay tilted
     joystickVec.x = 0;
     joystickVec.y = 0;
     if (joystickThumb) joystickThumb.style.transform = "translate(0px, 0px)";
@@ -355,7 +360,6 @@ export function CubeClub(
     const data = EMOTE_DATA[emoteId];
     if (!data) return;
 
-    // Toggle off looping emotes if already playing the same one.
     if (data.duration === null && localEmote === emoteId) {
       localEmote = null;
       localEmoteStart = 0;
@@ -364,7 +368,6 @@ export function CubeClub(
       localEmoteStart = performance.now();
     }
 
-    // Force a network sync on the next tick.
     const re = localEmote || "";
     if (re !== lastSentEmote) {
       lastSentEmote = re;
@@ -453,6 +456,7 @@ export function CubeClub(
   });
 
   function openChat() {
+    exitPointerLock();
     if (emoteWheelOpen) closeEmoteWheel();
     if (chatInput) chatInput.focus();
   }
@@ -502,6 +506,34 @@ export function CubeClub(
   let lastMouseX = 0;
   let lastMouseY = 0;
 
+  // Pointer lock state
+  const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
+  const pointerLockSupported = !coarsePointer &&
+    typeof HTMLCanvasElement !== "undefined" &&
+    "requestPointerLock" in HTMLCanvasElement.prototype;
+
+  let pointerLocked = false;
+  let pointerLockFailed = false;
+
+  function exitPointerLock() {
+    if (pointerLocked && document.exitPointerLock) {
+      document.exitPointerLock();
+    }
+  }
+
+  function onPointerLockChange() {
+    const canvas = (world3D && world3D.domElement) || sceneMount.querySelector("canvas");
+    pointerLocked = document.pointerLockElement === canvas;
+    if (pointerLocked) {
+      draggingCamera = false;
+    }
+  }
+
+  function onPointerLockError() {
+    pointerLockFailed = true;
+    pointerLocked = false;
+  }
+
   let cameraTouchId = null;
   let lastTouchX = 0;
   let lastTouchY = 0;
@@ -518,6 +550,7 @@ export function CubeClub(
     draggingCamera = false;
     cameraTouchId = null;
     jumpButtonDown = false;
+    exitPointerLock();
     if (joystickThumb) joystickThumb.style.transform = "translate(0px, 0px)";
   }
 
@@ -621,6 +654,23 @@ export function CubeClub(
       event.target.closest("#jump-container")
     ) return;
 
+    // Request pointer lock (FPS-style mouse look).
+    if (pointerLockSupported && !pointerLocked && !pointerLockFailed) {
+      const canvas = (world3D && world3D.domElement) || sceneMount.querySelector("canvas");
+      if (canvas && canvas.requestPointerLock) {
+        try {
+          const result = canvas.requestPointerLock();
+          if (result && typeof result.catch === "function") {
+            result.catch(() => { pointerLockFailed = true; });
+          }
+        } catch (err) {
+          pointerLockFailed = true;
+        }
+      }
+    }
+
+    // Also start drag-to-look as a fallback (used if lock fails or is pending).
+    // When lock engages, onPointerLockChange disables dragging.
     draggingCamera = true;
     lastMouseX = event.clientX;
     lastMouseY = event.clientY;
@@ -628,6 +678,11 @@ export function CubeClub(
   }
 
   function onMouseMove(event) {
+    if (pointerLocked) {
+      lookDelta.x += event.movementX || 0;
+      lookDelta.y += event.movementY || 0;
+      return;
+    }
     if (!draggingCamera) return;
     lookDelta.x += event.clientX - lastMouseX;
     lookDelta.y += event.clientY - lastMouseY;
@@ -713,6 +768,8 @@ export function CubeClub(
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", clearInputs);
   document.addEventListener("visibilitychange", onVisibilityChange);
+  document.addEventListener("pointerlockchange", onPointerLockChange);
+  document.addEventListener("pointerlockerror", onPointerLockError);
 
   // Emote HUD button
   let cleanupEmoteBtn = null;
@@ -1218,6 +1275,8 @@ export function CubeClub(
     gameScreen.removeEventListener("touchcancel", onTouchEnd);
 
     document.removeEventListener("visibilitychange", onVisibilityChange);
+    document.removeEventListener("pointerlockchange", onPointerLockChange);
+    document.removeEventListener("pointerlockerror", onPointerLockError);
 
     if (sendBtn) sendBtn.onclick = null;
     if (chatInput) chatInput.onkeydown = null;
